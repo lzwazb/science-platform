@@ -1,7 +1,7 @@
 # 接口约定（API Contract）
 
 > 基线：开发档案第 8 章。本文件随阶段推进持续更新，**代码与本文档保持同步**。
-> 最后更新：2026-10-30（阶段 2）
+> 最后更新：2026-12-19（Wave 2 全量同步，共 114 个 REST 接口 + 静态上传资源）
 
 ## 1. 全局约定
 
@@ -50,6 +50,7 @@
 | 401 | 未登录或令牌失效 |
 | 403 | 已登录但无权限 |
 | 404 | 资源不存在 |
+| 409 | 资源状态冲突（并发 CAS 更新冲突） |
 | 500 | 服务端异常（不返回堆栈） |
 
 ### 1.4 认证
@@ -237,22 +238,32 @@ Authorization: Bearer <token>
 
 返回结构与注册响应中的 `data` 一致（`UserProfileVO`）。用户 ID 取自令牌，不接受请求参数。
 
-### 2.5 个人资料
+### 2.5 个人资料与修改密码
 
 ```
-GET /api/v1/users/me      # 查看本人资料
-PUT /api/v1/users/me      # 更新本人资料
+GET /api/v1/users/me             # 查看本人资料
+PUT /api/v1/users/me             # 更新本人资料
+PUT /api/v1/users/me/password    # 修改本人登录密码
 Authorization: Bearer <token>
 ```
 
-`PUT` 只接受以下字段，未传或传 `null` 表示不修改：
+`PUT /api/v1/users/me` 只接受以下字段，未传或传 `null` 表示不修改：
 
 | 字段 | 类型 | 校验 |
 | --- | --- | --- |
 | `nickname` | string | ≤ 20 位，不允许纯空白 |
-| `avatar` | string | ≤ 255 位 |
+| `avatar` | string | ≤ 255 位，须通过 `@SafeImageUrl` 校验 |
 | `email` | string | 邮箱格式，≤ 100 位 |
 | `bio` | string | ≤ 500 位 |
+
+**`@SafeImageUrl` 安全图片 URL 校验规则**（同时作用于用户头像与文章/作品/专题/活动封面）：
+- 允许为空（`null` 或空串）；非空时禁止包含空白字符及路径穿越片段 `..`；
+- 禁止 `javascript:`、`data:`、`vbscript:` 等危险协议；
+- 仅允许以 `/uploads/`、`/images/`、`http://`、`https://` 开头的非空路径，不合法返回 `400`。
+
+**修改本人登录密码（`PUT /api/v1/users/me/password`）**：
+- 请求体：`{"oldPassword": "...", "newPassword": "..."}`（`oldPassword` 非空，`newPassword` 非空且 6–32 位）；
+- 校验原密码匹配 BCrypt 哈希，不匹配返回 `400`；新密码与原密码一致或长度不合法返回 `400`；修改成功后以 BCrypt 重新加密入库。
 
 用户名、角色、账号状态**不在可修改范围内**（开发档案 FR-ME-01）。
 
@@ -272,7 +283,7 @@ GET /api/v1/articles/search?keyword=&page=1&size=10
 | `page` | int | 1 | 页码，≥ 1 |
 | `size` | int | 10 | 每页条数，1–100 |
 | `categoryId` | long | — | 按分类筛选 |
-| `keyword` | string | — | 匹配标题或摘要 |
+| `keyword` | string | — | 匹配标题、摘要或正文 |
 
 排序：`published_at DESC, id DESC`（同一时间用 id 兜底，保证分页稳定）。
 
@@ -459,14 +470,16 @@ PUBLISHED ──编辑──> PENDING（自动重新送审）
 
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
-| GET | `/api/v1/review/works` | 作品列表，**默认 `status=PENDING`** |
+| GET | `/api/v1/review/works` | 作品列表，**默认 `status=PENDING`**；传 `status=ALL`（不区分大小写）返回全部状态 |
 | GET | `/api/v1/review/works/{id}` | 审核详情，含作品全文与所属学科 |
 | POST | `/api/v1/review/works/{id}/approve` | 通过，body `{"comment": "..."}`（意见可空） |
 | POST | `/api/v1/review/works/{id}/reject` | 驳回，body `{"comment": "..."}`（意见必填） |
-| POST | `/api/v1/review/works/{id}/offline` | 下架已发布作品 |
+| POST | `/api/v1/review/works/{id}/offline` | 下架已发布作品（写入 `WORK_OFFLINE` 日志并通知作者） |
+| POST | `/api/v1/review/works/{id}/republish` | 重新上架已下架作品（写入 `WORK_REPUBLISH` 日志并通知作者） |
 
-**并发防护**：三个动作都要求操作前状态为 `PENDING`（下架要求 `PUBLISHED`），
-否则返回 `400 该作品当前状态为已发布，不能进行审核`。这样可以防止两位评审员同时点「通过」造成状态错乱。
+**并发防护（两层）**：
+1. 状态预检查：通过/驳回要求操作前状态为 `PENDING`，下架要求 `PUBLISHED`，重新上架要求 `OFFLINE`，否则返回 `400`；
+2. 数据库条件更新（CAS）：`UPDATE creator_work SET status = ? ... WHERE id = ? AND status = ?`，若并发竞争导致 `affected == 0`，返回 **`409 该作品状态已发生变化，请刷新后重试`**。审核通过/驳回/下架/重新上架均自动向创作者发送 `REVIEW_RESULT` 站内通知。
 
 ### 2.14 知识贡献（提交与个人）
 
@@ -621,13 +634,14 @@ GET /api/v1/articles/{id}/versions/{versionNo}
 | POST | `/api/v1/admin/feedback/{id}/handle` | ADMIN 及以上 | 处理反馈 |
 
 **发布反馈**：`targetType` 支持 `ARTICLE` / `WORK` / `COMMENT`；
-`feedbackType` 取 `WRONG_CONTENT` / `COPYRIGHT` / `SPAM` / `SUGGESTION` / `OTHER`；`description` 必填。
+`feedbackType` 取 `COPYRIGHT`（版权问题）/ `SPAM`（垃圾信息）/ `SUGGESTION`（改进建议）/ `OTHER`（其他）；`description` 必填。文章正文的科学性或事实错误统一归属「提交纠错 / 补充」（`/api/v1/contributions`），反馈接口不再接受 `WRONG_CONTENT`（返回 `400`）。
+提交时强制校验目标对象存在性（文章/作品须已发布且未删除、评论须存在且未删除），不存在返回 `404`。
 
 针对 `COMMENT` 的反馈，后台列表的 `targetTitle` 会显示「评论：<内容前 30 字>」，方便定位。
 
 **处理**：body `{"status": "RESOLVED|PROCESSING|REJECTED", "handleComment": "..."}`。
 已处理完（`RESOLVED` / `REJECTED`）的反馈不能再次处理 → `400 该反馈已处理完毕，不能再次处理`。
-处理动作写入 `sys_operation_log`（`action = FEEDBACK_HANDLE`）。
+处理动作写入 `sys_operation_log`（`action = FEEDBACK_HANDLE`），并自动向反馈提交者发送站内通知（含处理结论与处理说明）。
 
 普通用户访问后台反馈接口返回 `403`（实测）。
 
@@ -672,6 +686,7 @@ GET /api/v1/articles/{id}/versions/{versionNo}
 | POST | `/api/v1/events/{id}/submissions` | 需登录 | 提交作品，body `{"workId": 1}` |
 | GET | `/api/v1/events/{id}/submissions/mine` | 需登录 | 我在该活动的投稿 |
 | GET | `/api/v1/events/submissions/mine` | 需登录 | 我的全部投稿 |
+| POST | `/api/v1/events/submissions/{id}/withdraw` | 需登录 | 撤回本人待评审投稿（状态置为 `WITHDRAWN`） |
 
 > 注意：安全配置里把 `GET /api/v1/events/*/submissions/mine` 与 `GET /api/v1/events/submissions/mine`
 > 单独声明为「需登录」，并且**写在** `/events/**` 公开规则之前，因此「我的投稿」不会被当作公开接口放行。
@@ -704,9 +719,10 @@ GET /api/v1/articles/{id}/versions/{versionNo}
 | 作品不属于自己 | `403 只能提交自己的作品` |
 | 作品不是已发布状态 | `400 只有已发布的作品可以投稿` |
 | 同一作品重复投稿同一活动 | `400 该作品已报名本活动，不能重复投稿` |
-| 普通用户投稿 | `403`（角色限制） |
+| 撤回他人投稿 | `403` |
+| 撤回非 `SUBMITTED` 或已有评审记录的投稿 | `400`（并发冲突走 CAS 校验） |
 
-重复投稿同时有唯一索引 `uk_event_work(event_id, work_id)` 兜底，并发下也不会产生两条。
+撤回采用条件更新 `WHERE id = ? AND status = 'SUBMITTED'` 置为 `WITHDRAWN`，撤回后的投稿不再出现在公开参赛作品列表与评审列表中。重复投稿同时有唯一索引 `uk_event_work(event_id, work_id)` 兜底，并发下也不会产生两条。
 
 ### 2.22 活动评审与获奖确认
 
@@ -763,6 +779,12 @@ GET /api/v1/articles/{id}/versions/{versionNo}
 
 标记已读是幂等的：重复标记同样返回 `200`。
 
+**全场景通知触发矩阵**：
+- `REVIEW_RESULT`：知识贡献通过/驳回、创意作品通过/驳回/下架、内容反馈处理结果；
+- `COMMENT_REPLY`：评论被回复（自己回复自己不通知）；
+- `EVENT_NOTICE`：主题活动发布（通知相关用户）、活动优秀作品获奖确认；
+- `SYSTEM`：系统级通知。
+
 ### 2.24 个人中心概况
 
 ```
@@ -789,9 +811,10 @@ GET /api/v1/users/me/overview
 
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
-| GET | `/api/v1/admin/users` | 用户分页，支持 `keyword`（用户名/昵称）、`roleCode`、`status` |
+| GET | `/api/v1/admin/users` | 用户分页，支持 `keyword`（用户名/昵称）、`roleCode`（SQL `EXISTS` 分页筛选）、`status` |
 | PUT | `/api/v1/admin/users/{id}/roles` | 重新分配角色，body `{"roleCodes": ["USER","CREATOR"], "reason": "..."}` |
 | PUT | `/api/v1/admin/users/{id}/status` | 启用/禁用，body `{"status": "ACTIVE|DISABLED", "reason": "..."}` |
+| POST | `/api/v1/admin/users/{id}/reset-password` | 重置用户密码，body `{"newPassword": "..."}`（可选，留空默认重置为 `123456`） |
 
 路径 `/admin/users/**` 限定 `SUPER_ADMIN`；普通管理员访问返回 403（实测）。
 
@@ -895,6 +918,7 @@ DRAFT ──发布──> PUBLISHED ──下架──> OFFLINE
 | GET | `/api/v1/admin/works` | ADMIN 及以上 | 全部作品分页，支持 `status`、`keyword` |
 | GET | `/api/v1/admin/works/{id}` | ADMIN 及以上 | 任意状态的作品详情 |
 | POST | `/api/v1/admin/works/{id}/offline` | ADMIN 及以上 | 下架违规作品，body `{"comment": "原因"}` |
+| POST | `/api/v1/admin/works/{id}/republish` | ADMIN 及以上 | 重新上架已下架作品，body `{"comment": "说明"}`（可空） |
 
 **与审核工作台的分工**（避免重复开发）：
 
@@ -902,9 +926,9 @@ DRAFT ──发布──> PUBLISHED ──下架──> OFFLINE
 | --- | --- | --- |
 | 待审核作品 → 通过 / 驳回 | `/api/v1/review/works/**` | 评审员及以上，只处理 `PENDING` |
 | 跨状态查看全部作品 | `/api/v1/admin/works` | 管理员及以上，日常管理视角 |
-| 下架已发布作品 | `/api/v1/admin/works/{id}/offline` | 处理违规内容 |
+| 下架已发布作品 / 重新上架 | `/api/v1/admin/works/{id}/offline`、`/republish` | 与工作台共用 `WorkReviewService` 状态流转与 CAS 校验 |
 
-下架复用 `WorkReviewService.offline`，与审核工作台共用同一套状态流转逻辑，没有另写一份。
+下架与重新上架复用 `WorkReviewService.offline` / `republish`，与审核工作台共用同一套状态流转逻辑、通知与审计日志（`WORK_OFFLINE` / `WORK_REPUBLISH`）。
 
 **下架后的效果**（实测）：
 
@@ -925,6 +949,8 @@ DRAFT ──发布──> PUBLISHED ──下架──> OFFLINE
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
 | GET | `/api/v1/admin/comments` | 分页列表，支持 `targetType`、`targetId`、`status`、`keyword` |
+| POST | `/api/v1/admin/comments/{id}/hide` | 隐藏正常状态评论（`VISIBLE → HIDDEN`，前台不可见，可恢复） |
+| POST | `/api/v1/admin/comments/{id}/restore` | 恢复显示已隐藏评论（`HIDDEN → VISIBLE`，前台恢复展示） |
 | DELETE | `/api/v1/admin/comments/{id}` | 删除违规评论（逻辑删除，保留楼层结构） |
 
 参数与返回：
@@ -939,17 +965,59 @@ DRAFT ──发布──> PUBLISHED ──下架──> OFFLINE
 **实现要点**：
 
 - 标题批量查询（一页只回表一次），目标已删除时显示「已删除的文章/作品」，不因悬空引用报错。
-- 删除复用 `CommentService.delete`，与前台同一条逻辑删除路径；管理员操作额外写入 `sys_operation_log`（`COMMENT_DELETE`）。
+- 删除复用 `CommentService.delete`，隐藏/恢复使用 `CommentService.hide` / `restore`（CAS 状态更新，状态不符返回 400、并发冲突返回 409）；管理员操作分别写入 `sys_operation_log`（`COMMENT_HIDE` / `COMMENT_RESTORE` / `COMMENT_DELETE`）。
 - 删除后楼层结构保留：被删评论下的回复仍在，只是该条内容不再对外可见。
 
 **前端入口**：`/admin/comments`（后台侧栏「运营 · 评论管理」）。
 
-## 3. 规划中的接口清单
+### 2.30 本地图片上传与静态资源访问（Sprint 2 新增）
 
-以下路径来自开发档案 8.3 节，**尚未实现**。实际实现时以本表为准，并在完成后移入第 2 节。
+| 方法 | 路径 | 认证 | 用途 |
+| --- | --- | --- | --- |
+| POST | `/api/v1/files/upload` | 需登录 | 上传本地图片（`multipart/form-data`） |
+| GET | `/uploads/**` | 公开 | 访问已上传的图片静态资源 |
 
-阶段 3–9 已实现认证、知识库、作品、知识共建、社区互动、主题活动、站内消息与账号管理共 **75 个接口**，
-见 2.2–2.25。开发档案第 8.3 节的接口清单已全部落地。第三轮修复另加 2 个后台评论接口（见 2.29）。
+**请求参数（`POST /api/v1/files/upload`）**：
+- `file`（必填，`MultipartFile`）：单文件 ≤ 5MB，支持 `png` / `jpg` / `jpeg` / `webp` / `gif`，后端通过文件头魔数（Magic Bytes）与扩展名双重校验，防范伪造后缀与非法文件上传；
+- `scene`（可选，`String`，默认 `general`）：业务场景标识（如 `avatar` / `cover` / `content`）。
+
+**响应（`FileUploadVO`）**：
+
+```json
+{
+  "url": "/uploads/202612/8a3f...e2.png",
+  "filename": "8a3f...e2.png",
+  "size": 124580,
+  "contentType": "image/png"
+}
+```
+
+存储文件名强制重命名为 `UUID + 白名单扩展名`，防止路径穿越与文件名冲突；未登录返回 `401`，超大小或非法文件类型返回 `400`。
+
+### 2.31 后台操作审计日志与可视化仪表盘（Sprint 3 新增）
+
+需 `ADMIN` 或 `SUPER_ADMIN`（`AdminAnalyticsController`，普通用户与评审员返回 `403`）。
+
+| 方法 | 路径 | 用途 |
+| --- | --- | --- |
+| GET | `/api/v1/admin/operation-logs` | 操作审计日志分页查询 |
+| GET | `/api/v1/admin/dashboard/charts` | 后台仪表盘可视化图表聚合统计 |
+
+**1. 操作审计日志（`GET /api/v1/admin/operation-logs`）**
+- 查询参数：`page`（默认 1）、`size`（默认 20）、`module`（可选，按 `targetType`/模块筛选）、`action`（可选，动作编码如 `CONTRIBUTION_APPROVE`）、`keyword`（可选，匹配详情或操作人）。
+- 返回 `PageResult<OperationLogVO>`，单条字段：`id`、`operatorId`、`operatorUsername`、`operatorNickname`、`module`、`action`、`targetType`、`targetId`、`detail`、`createdAt`。
+
+**2. 仪表盘图表聚合统计（`GET /api/v1/admin/dashboard/charts`）**
+- 返回 `AdminDashboardChartsVO`：
+  - `categoryDistribution`：`[{ categoryId, categoryName, articleCount, workCount }]`（各学科科普文章与创意作品数量分布）
+  - `reviewStatusBreakdown`：
+    - `contributions`：`{ pending, approved, rejected, withdrawn }`
+    - `works`：`{ draft, pending, approved, rejected, offline }`
+  - `recentTrends`：`[{ date, contributions, works, comments }]`（近 14 日每日新增趋势，`date` 格式 `MM-dd`）
+
+## 3. 接口规模总览
+
+截至当前版本，后端共实现 **114 个 REST API 接口**（分布于 31 个 Controller，覆盖认证、个人资料与改密、知识库与专题、历史版本、创意作品、知识贡献与审核、社区互动与反馈、主题活动投稿/撤回/评审、站内消息、文件上传、后台管理与审计日志/可视化仪表盘、超管账号与系统设置），另提供静态上传资源映射 `GET /uploads/**`。开发档案第 8.3 节规划接口已全部落地并完成多轮增量扩展。
 
 > 与档案的路径偏离（已在各章节说明）：
 > - 创作者操作从 `/works` 改到 `/creator/works`（便于用路径规则统一授权）
