@@ -97,4 +97,15 @@ public class WorkReviewController {
         return ApiResponse.success("作品已下架",
                 workReviewService.offline(id, comment, SecurityUtils.currentUserId()));
     }
+
+    /**
+     * 重新上架已下架作品。
+     */
+    @PostMapping("/{id}/republish")
+    public ApiResponse<WorkDetailVO> republish(@PathVariable Long id,
+                                               @Valid @RequestBody(required = false) WorkReviewRequest request) {
+        String comment = request == null ? null : request.getComment();
+        return ApiResponse.success("作品已重新上架",
+                workReviewService.republish(id, comment, SecurityUtils.currentUserId()));
+    }
 }

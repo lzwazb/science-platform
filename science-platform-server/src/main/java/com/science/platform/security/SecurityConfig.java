@@ -45,7 +45,9 @@ public class SecurityConfig {
             "/api/v1/events/**",
             "/api/v1/comments/**",
             // 详情页需要展示点赞/收藏计数，游客可读；liked/favorited 对游客恒为 false
-            "/api/v1/interactions/status"
+            "/api/v1/interactions/status",
+            // 已上传的公开静态图片资源
+            "/uploads/**"
     };
 
     @Bean
@@ -84,7 +86,7 @@ public class SecurityConfig {
                         .requestMatchers("/api/v1/admin/announcements", "/api/v1/admin/announcements/**")
                         .hasRole("SUPER_ADMIN")
                         // 其余后台接口需要管理员及以上
-                        .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
+                        .requestMatchers("/api/v1/admin/**").hasAnyRole("ADMIN", "SUPER_ADMIN")
                         // 创作者中心：任何已登录用户都可以创作、管理自己的作品。
                         // 作品是否公开由审核流程决定（PENDING → PUBLISHED），
                         // 所以「谁能创作」不构成安全边界，真正的把关在审核台。
@@ -92,6 +94,8 @@ public class SecurityConfig {
                         // 活动投稿：任何已登录用户都可以参加，
                         // 平台定位是「科普共创」，参与活动是普通用户的正当权益
                         .requestMatchers(HttpMethod.POST, "/api/v1/events/*/submissions").authenticated()
+                        // 文件上传：任何已登录用户可上传图片
+                        .requestMatchers(HttpMethod.POST, "/api/v1/files/upload").authenticated()
                         // 审核工作台：评审员、管理员、超级管理员
                         .requestMatchers("/api/v1/review/**").hasAnyRole("REVIEWER", "ADMIN", "SUPER_ADMIN")
                         .anyRequest().authenticated())

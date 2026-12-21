@@ -26,7 +26,7 @@ public class ContentFeedback {
 
     private Long targetId;
 
-    /** WRONG_CONTENT / COPYRIGHT / SPAM / SUGGESTION / OTHER */
+    /** COPYRIGHT / SPAM / SUGGESTION / OTHER */
     private String feedbackType;
 
     private String description;

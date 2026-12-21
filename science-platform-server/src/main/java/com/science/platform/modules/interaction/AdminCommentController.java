@@ -13,6 +13,7 @@ import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
@@ -57,6 +58,24 @@ public class AdminCommentController {
             @RequestParam(required = false) String keyword) {
         return ApiResponse.success(PageResult.of(
                 adminCommentService.pageAll(page, size, targetType, targetId, status, keyword)));
+    }
+
+    /**
+     * 隐藏正常状态的评论（前台不可见，可恢复）。
+     */
+    @PostMapping("/{id}/hide")
+    public ApiResponse<Void> hide(@PathVariable Long id) {
+        commentService.hide(id, SecurityUtils.currentUserId());
+        return ApiResponse.success("评论已隐藏", null);
+    }
+
+    /**
+     * 恢复显示已隐藏的评论。
+     */
+    @PostMapping("/{id}/restore")
+    public ApiResponse<Void> restore(@PathVariable Long id) {
+        commentService.restore(id, SecurityUtils.currentUserId());
+        return ApiResponse.success("评论已恢复显示", null);
     }
 
     /**

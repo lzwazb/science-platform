@@ -81,7 +81,9 @@ public class ArticleAdminService {
             String escaped = ArticleQueryService.escapeLike(keyword.trim());
             wrapper.and(q -> q.like(ScienceArticle::getTitle, escaped)
                     .or()
-                    .like(ScienceArticle::getSummary, escaped));
+                    .like(ScienceArticle::getSummary, escaped)
+                    .or()
+                    .like(ScienceArticle::getContent, escaped));
         }
         wrapper.orderByDesc(ScienceArticle::getId);
 

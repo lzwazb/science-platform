@@ -307,7 +307,27 @@ class NotificationApiTest {
         mockMvc.perform(get("/api/v1/admin/users").param("roleCode", "CREATOR")
                         .header("Authorization", "Bearer " + superToken))
                 .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(2))
                 .andExpect(jsonPath("$.data.records.length()").value(2));
+
+        // 跨页分页校验：每页 1 条时第 1 页与第 2 页均返回准确 total=2 与 1 条记录
+        mockMvc.perform(get("/api/v1/admin/users")
+                        .param("roleCode", "CREATOR")
+                        .param("page", "1")
+                        .param("size", "1")
+                        .header("Authorization", "Bearer " + superToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.records.length()").value(1));
+
+        mockMvc.perform(get("/api/v1/admin/users")
+                        .param("roleCode", "CREATOR")
+                        .param("page", "2")
+                        .param("size", "1")
+                        .header("Authorization", "Bearer " + superToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(2))
+                .andExpect(jsonPath("$.data.records.length()").value(1));
     }
 
     @Test

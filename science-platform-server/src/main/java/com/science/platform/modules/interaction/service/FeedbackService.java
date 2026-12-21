@@ -10,6 +10,7 @@ import com.science.platform.modules.interaction.dto.FeedbackHandleRequest;
 import com.science.platform.modules.interaction.entity.ContentFeedback;
 import com.science.platform.modules.interaction.mapper.ContentFeedbackMapper;
 import com.science.platform.modules.interaction.vo.FeedbackVO;
+import com.science.platform.modules.notification.service.NotificationService;
 import com.science.platform.modules.user.entity.SysUser;
 import com.science.platform.modules.user.mapper.SysUserMapper;
 import com.science.platform.modules.system.service.OperationLogService;
@@ -36,15 +37,18 @@ public class FeedbackService {
     private final ContentFeedbackMapper feedbackMapper;
     private final SysUserMapper sysUserMapper;
     private final InteractionTargetResolver targetResolver;
+    private final NotificationService notificationService;
     private final OperationLogService operationLogService;
 
     public FeedbackService(ContentFeedbackMapper feedbackMapper,
                            SysUserMapper sysUserMapper,
                            InteractionTargetResolver targetResolver,
+                           NotificationService notificationService,
                            OperationLogService operationLogService) {
         this.feedbackMapper = feedbackMapper;
         this.sysUserMapper = sysUserMapper;
         this.targetResolver = targetResolver;
+        this.notificationService = notificationService;
         this.operationLogService = operationLogService;
     }
 
@@ -56,6 +60,8 @@ public class FeedbackService {
      */
     @Transactional
     public FeedbackVO create(FeedbackCreateRequest request, Long userId) {
+        targetResolver.requireExistingTarget(request.getTargetType(), request.getTargetId());
+
         ContentFeedback feedback = new ContentFeedback();
         feedback.setUserId(userId);
         feedback.setTargetType(request.getTargetType());
@@ -120,8 +126,32 @@ public class FeedbackService {
                 feedback.getTargetId(),
                 "处理内容反馈 #" + id + "（" + feedback.getTargetType() + "#" + feedback.getTargetId() + "）");
 
+        InteractionTargetResolver.TargetLink link =
+                targetResolver.linkOf(feedback.getTargetType(), feedback.getTargetId());
+        String targetTitle = targetResolver.titleOf(feedback.getTargetType(), feedback.getTargetId());
+        String targetDesc = StringUtils.hasText(targetTitle) ? "《" + targetTitle + "》" : "相关内容";
+        String handleComment = StringUtils.hasText(request.getHandleComment())
+                ? "，处理说明：" + request.getHandleComment().trim()
+                : "。";
+        notificationService.send(
+                feedback.getUserId(),
+                "SYSTEM",
+                "内容反馈处理结果",
+                "你提交的关于" + targetDesc + "的内容反馈" + statusText(request.getStatus()) + handleComment,
+                link == null ? null : link.type(),
+                link == null ? null : link.id());
+
         // 用 toVOs 统一补齐提交人与处理人昵称，避免返回的 VO 缺 handlerName
         return toVOs(List.of(feedbackMapper.selectById(id))).get(0);
+    }
+
+    private String statusText(String status) {
+        return switch (status == null ? "" : status) {
+            case "RESOLVED" -> "已处理完成";
+            case "PROCESSING" -> "正在处理中";
+            case "REJECTED" -> "已被驳回";
+            default -> "已更新状态";
+        };
     }
 
     /**

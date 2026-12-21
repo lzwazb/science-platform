@@ -1,5 +1,6 @@
 package com.science.platform.modules.knowledge.dto;
 
+import com.science.platform.common.validation.SafeImageUrl;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
@@ -21,6 +22,7 @@ public class ArticleSaveRequest {
     private String content;
 
     @Size(max = 255, message = "封面地址过长")
+    @SafeImageUrl(message = "封面地址格式不合法，仅支持 /uploads/、/images/ 或 http(s):// 开头的安全链接")
     private String coverUrl;
 
     /** 分类 ID，可为空；非空时必须是存在的分类 */

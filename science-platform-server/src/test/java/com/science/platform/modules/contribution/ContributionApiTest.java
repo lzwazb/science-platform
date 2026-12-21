@@ -211,16 +211,20 @@ class ContributionApiTest {
     @Test
     @DisplayName("T07 驳回必须填写意见；驳回后提交者能看到意见与状态")
     void rejectRequiresComment() throws Exception {
+        String userToken = token("user01");
         String reviewerToken = token("reviewer01");
 
-        mockMvc.perform(post("/api/v1/review/contributions/" + PENDING_CONTRIBUTION_ID + "/reject")
+        // 自己提交一条待审核建议，不依赖演示数据里某条记录的固定状态
+        long contributionId = submitContribution(userToken, ARTICLE_ID, "建议补充参考来源链接。");
+
+        mockMvc.perform(post("/api/v1/review/contributions/" + contributionId + "/reject")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{}")
                         .header("Authorization", "Bearer " + reviewerToken))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("驳回时必须填写审核意见"));
 
-        mockMvc.perform(post("/api/v1/review/contributions/" + PENDING_CONTRIBUTION_ID + "/reject")
+        mockMvc.perform(post("/api/v1/review/contributions/" + contributionId + "/reject")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{\"comment\":\"建议方向对，但需要补充权威来源链接。\"}")
                         .header("Authorization", "Bearer " + reviewerToken))

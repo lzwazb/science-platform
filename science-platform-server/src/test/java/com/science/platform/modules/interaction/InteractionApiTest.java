@@ -428,4 +428,48 @@ class InteractionApiTest {
         readJson(creatorFeedback).path("data").path("records").forEach(node ->
                 assertEquals(4L, node.path("userId").asLong(), "creator01 不应看到别人的反馈"));
     }
+
+    @Test
+    @DisplayName("管理员处理内容反馈后向提交人发送站内通知")
+    void handleFeedbackSendsNotificationToSubmitter() throws Exception {
+        String userToken = token("user01");
+        String adminToken = token("admin01");
+
+        MvcResult created = mockMvc.perform(post("/api/v1/feedback")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "targetType", "ARTICLE",
+                                "targetId", ARTICLE_ID,
+                                "feedbackType", "SUGGESTION",
+                                "description", "测试反馈通知")))
+                        .header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        long feedbackId = readJson(created).path("data").path("id").asLong();
+
+        mockMvc.perform(post("/api/v1/admin/feedback/" + feedbackId + "/handle")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"status\":\"RESOLVED\",\"handleComment\":\"已核实并完善\"}")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
+
+        MvcResult notifications = mockMvc.perform(get("/api/v1/notifications")
+                        .param("size", "20")
+                        .header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode records = readJson(notifications).path("data").path("records");
+        boolean found = false;
+        for (JsonNode n : records) {
+            if ("SYSTEM".equals(n.path("type").asText())
+                    && "内容反馈处理结果".equals(n.path("title").asText())
+                    && n.path("content").asText().contains("已核实并完善")
+                    && ("/knowledge/" + ARTICLE_ID).equals(n.path("linkPath").asText())) {
+                found = true;
+                break;
+            }
+        }
+        assertTrue(found, "处理内容反馈后应向提交人发送包含处理说明的 SYSTEM 通知");
+    }
 }

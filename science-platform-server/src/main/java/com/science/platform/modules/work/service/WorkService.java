@@ -95,6 +95,7 @@ public class WorkService {
                 .set(CreatorWork::getContent, request.getContent())
                 .set(CreatorWork::getCoverUrl, request.getCoverUrl())
                 .set(CreatorWork::getCategoryId, request.getCategoryId())
+                .set(CreatorWork::getKnowledgeCategoryId, request.getKnowledgeCategoryId())
                 .set(CreatorWork::getUpdatedAt, LocalDateTime.now());
         workMapper.update(null, wrapper);
 

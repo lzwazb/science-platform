@@ -1,5 +1,6 @@
 package com.science.platform.modules.user.dto;
 
+import com.science.platform.common.validation.SafeImageUrl;
 import jakarta.validation.constraints.Email;
 import jakarta.validation.constraints.Size;
 import lombok.Data;
@@ -17,6 +18,7 @@ public class UpdateProfileRequest {
     private String nickname;
 
     @Size(max = 255, message = "头像地址过长")
+    @SafeImageUrl(message = "头像地址格式不合法，仅支持 /uploads/、/images/ 或 http(s):// 开头的安全链接")
     private String avatar;
 
     @Email(message = "邮箱格式不正确")

@@ -1,6 +1,7 @@
 package com.science.platform.modules.event.dto;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
+import com.science.platform.common.validation.SafeImageUrl;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
@@ -28,6 +29,7 @@ public class EventSaveRequest {
     private String rules;
 
     @Size(max = 255, message = "封面地址过长")
+    @SafeImageUrl(message = "封面地址格式不合法，仅支持 /uploads/、/images/ 或 http(s):// 开头的安全链接")
     private String coverUrl;
 
     @NotNull(message = "请设置开始时间")

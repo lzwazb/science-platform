@@ -312,7 +312,7 @@ CREATE TABLE `content_feedback` (
     `user_id`        BIGINT UNSIGNED NOT NULL COMMENT '反馈人 ID',
     `target_type`    VARCHAR(20)     NOT NULL COMMENT '目标类型：ARTICLE/WORK/COMMENT',
     `target_id`      BIGINT UNSIGNED NOT NULL COMMENT '目标 ID',
-    `feedback_type`  VARCHAR(30)     NOT NULL COMMENT '反馈类型：WRONG_CONTENT/COPYRIGHT/SPAM/SUGGESTION/OTHER',
+    `feedback_type`  VARCHAR(30)     NOT NULL COMMENT '反馈类型：COPYRIGHT/SPAM/SUGGESTION/OTHER',
     `description`    VARCHAR(1000)   NOT NULL COMMENT '反馈说明',
     `status`         VARCHAR(20)     NOT NULL DEFAULT 'PENDING' COMMENT '状态：PENDING/PROCESSING/RESOLVED/REJECTED',
     `handler_id`     BIGINT UNSIGNED          DEFAULT NULL COMMENT '处理人 ID',

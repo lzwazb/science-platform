@@ -20,8 +20,8 @@ public class FeedbackCreateRequest {
     private Long targetId;
 
     @NotBlank(message = "请选择反馈类型")
-    @Pattern(regexp = "WRONG_CONTENT|COPYRIGHT|SPAM|SUGGESTION|OTHER",
-            message = "反馈类型不合法")
+    @Pattern(regexp = "COPYRIGHT|SPAM|SUGGESTION|OTHER",
+            message = "反馈类型仅支持版权问题、垃圾信息、改进建议或其他（正文纠错请使用提交纠错/补充）")
     private String feedbackType;
 
     @NotBlank(message = "反馈说明不能为空")

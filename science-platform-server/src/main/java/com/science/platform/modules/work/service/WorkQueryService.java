@@ -273,7 +273,6 @@ public class WorkQueryService {
         Map<Long, String> categoryNames = categoryNameMapOfWorks(works);
         Map<Long, String> creatorNames = creatorNameMap(works);
 
-
         return works.stream().map(work -> {
             WorkListItemVO vo = new WorkListItemVO();
             vo.setId(work.getId());
@@ -292,7 +291,7 @@ public class WorkQueryService {
             vo.setUpdatedAt(work.getUpdatedAt());
 
             vo.setKnowledgeCategoryId(work.getKnowledgeCategoryId());
-        vo.setKnowledgeCategoryName(knowledgeCategoryNameOf(work.getKnowledgeCategoryId()));
+            vo.setKnowledgeCategoryName(categoryNames.get(work.getKnowledgeCategoryId()));
             return vo;
         }).toList();
     }
@@ -339,14 +338,14 @@ public class WorkQueryService {
 
     private Map<Long, String> categoryNameMapOfWorks(List<CreatorWork> works) {
         Set<Long> ids = works.stream()
-                .map(CreatorWork::getCategoryId)
+                .flatMap(w -> java.util.stream.Stream.of(w.getCategoryId(), w.getKnowledgeCategoryId()))
                 .filter(Objects::nonNull)
                 .collect(Collectors.toSet());
         if (ids.isEmpty()) {
             return Collections.emptyMap();
         }
         return categoryMapper.selectBatchIds(ids).stream()
-                .collect(Collectors.toMap(ScienceCategory::getId, ScienceCategory::getName));
+                .collect(Collectors.toMap(ScienceCategory::getId, ScienceCategory::getName, (a, b) -> a));
     }
 
     private Map<Long, String> categoryNameMap(List<ScienceArticle> articles) {

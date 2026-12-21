@@ -1,10 +1,12 @@
 package com.science.platform.modules.user.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.science.platform.common.exception.BusinessException;
 import com.science.platform.modules.system.service.OperationLogService;
+import com.science.platform.modules.user.dto.ResetPasswordRequest;
 import com.science.platform.modules.user.dto.UserRoleUpdateRequest;
 import com.science.platform.modules.user.dto.UserStatusUpdateRequest;
 import com.science.platform.modules.user.entity.SysRole;
@@ -14,10 +16,15 @@ import com.science.platform.modules.user.mapper.SysRoleMapper;
 import com.science.platform.modules.user.mapper.SysUserMapper;
 import com.science.platform.modules.user.mapper.SysUserRoleMapper;
 import com.science.platform.modules.user.vo.AdminUserListItemVO;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -40,19 +47,24 @@ public class AdminUserService {
     private static final String DISABLED = "DISABLED";
     private static final String SUPER_ADMIN = "SUPER_ADMIN";
 
+    private static final String DEFAULT_RESET_PASSWORD = "123456";
+
     private final SysUserMapper sysUserMapper;
     private final SysRoleMapper sysRoleMapper;
     private final SysUserRoleMapper sysUserRoleMapper;
     private final OperationLogService operationLogService;
+    private final PasswordEncoder passwordEncoder;
 
     public AdminUserService(SysUserMapper sysUserMapper,
                             SysRoleMapper sysRoleMapper,
                             SysUserRoleMapper sysUserRoleMapper,
-                            OperationLogService operationLogService) {
+                            OperationLogService operationLogService,
+                            PasswordEncoder passwordEncoder) {
         this.sysUserMapper = sysUserMapper;
         this.sysRoleMapper = sysRoleMapper;
         this.sysUserRoleMapper = sysUserRoleMapper;
         this.operationLogService = operationLogService;
+        this.passwordEncoder = passwordEncoder;
     }
 
     /**
@@ -74,6 +86,12 @@ public class AdminUserService {
         if (StringUtils.hasText(status)) {
             wrapper.eq(SysUser::getStatus, status);
         }
+        if (StringUtils.hasText(roleCode)) {
+            wrapper.exists(
+                    "SELECT 1 FROM sys_user_role ur INNER JOIN sys_role r ON ur.role_id = r.id "
+                            + "WHERE ur.user_id = sys_user.id AND r.role_code = {0}",
+                    roleCode.trim());
+        }
         wrapper.orderByAsc(SysUser::getId);
 
         Page<SysUser> result = sysUserMapper.selectPage(new Page<>(page, size), wrapper);
@@ -85,10 +103,8 @@ public class AdminUserService {
             return empty;
         }
 
-        // 批量取角色，避免逐条查询
-        Map<Long, List<String>> rolesByUser = users.stream()
-                .collect(Collectors.toMap(SysUser::getId,
-                        u -> sysUserMapper.selectRoleCodesByUserId(u.getId())));
+        // 批量查用户角色关联与角色字典，消除 N+1 查询
+        Map<Long, List<String>> rolesByUser = batchLoadRoleCodes(users);
 
         List<AdminUserListItemVO> items = users.stream().map(user -> {
             AdminUserListItemVO vo = new AdminUserListItemVO();
@@ -101,13 +117,6 @@ public class AdminUserService {
             vo.setCreatedAt(user.getCreatedAt());
             return vo;
         }).toList();
-
-        // 按角色筛选需要额外处理：用内存过滤会破坏分页，这里只在 page 内过滤并说明限制
-        if (StringUtils.hasText(roleCode)) {
-            items = items.stream()
-                    .filter(item -> item.getRoles().contains(roleCode))
-                    .toList();
-        }
 
         Page<AdminUserListItemVO> voPage = new Page<>(result.getCurrent(), result.getSize(), result.getTotal());
         voPage.setRecords(items);
@@ -189,6 +198,61 @@ public class AdminUserService {
                         + (StringUtils.hasText(request.getReason()) ? "；原因：" + request.getReason().trim() : ""));
 
         return toItem(user, sysUserMapper.selectRoleCodesByUserId(userId));
+    }
+
+    /**
+     * 重置指定用户登录密码（仅超级管理员）：newPassword 为空时默认重置为 123456。
+     */
+    @Transactional
+    public void resetPassword(Long userId, ResetPasswordRequest request, Long operatorId) {
+        SysUser user = sysUserMapper.selectById(userId);
+        if (user == null) {
+            throw BusinessException.notFound("用户不存在");
+        }
+
+        String rawPassword = DEFAULT_RESET_PASSWORD;
+        if (request != null && StringUtils.hasText(request.getNewPassword())) {
+            rawPassword = request.getNewPassword().trim();
+            if (rawPassword.length() < 6 || rawPassword.length() > 32) {
+                throw new BusinessException("新密码长度需在 6 到 32 位之间");
+            }
+        }
+
+        LambdaUpdateWrapper<SysUser> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.eq(SysUser::getId, userId)
+                .set(SysUser::getPasswordHash, passwordEncoder.encode(rawPassword))
+                .set(SysUser::getUpdatedAt, LocalDateTime.now());
+        sysUserMapper.update(null, wrapper);
+
+        operationLogService.record(operatorId, "USER_RESET_PASSWORD", "USER", userId,
+                "重置用户 " + user.getUsername() + " 的登录密码");
+    }
+
+    private Map<Long, List<String>> batchLoadRoleCodes(List<SysUser> users) {
+        List<Long> userIds = users.stream().map(SysUser::getId).toList();
+        List<SysUserRole> relations = sysUserRoleMapper.selectList(
+                new LambdaQueryWrapper<SysUserRole>().in(SysUserRole::getUserId, userIds));
+        if (relations.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Set<Long> roleIds = relations.stream()
+                .map(SysUserRole::getRoleId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+        if (roleIds.isEmpty()) {
+            return Collections.emptyMap();
+        }
+        Map<Long, String> codeByRoleId = sysRoleMapper.selectBatchIds(roleIds).stream()
+                .collect(Collectors.toMap(SysRole::getId, SysRole::getRoleCode, (a, b) -> a));
+
+        Map<Long, List<String>> result = new HashMap<>();
+        for (SysUserRole rel : relations) {
+            String code = codeByRoleId.get(rel.getRoleId());
+            if (code != null) {
+                result.computeIfAbsent(rel.getUserId(), k -> new ArrayList<>()).add(code);
+            }
+        }
+        return result;
     }
 
     private AdminUserListItemVO toItem(SysUser user, List<String> roles) {

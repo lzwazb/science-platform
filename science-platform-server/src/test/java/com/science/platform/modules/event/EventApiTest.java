@@ -625,4 +625,44 @@ class EventApiTest {
                         .header("Authorization", "Bearer " + adminToken))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    @DisplayName("确认优秀作品向投稿人发送 EVENT_NOTICE 通知且相同奖项重复确认不重发")
+    void confirmAwardsSendsEventNotificationWithoutDuplicates() throws Exception {
+        String adminToken = token("admin01");
+        String creatorToken = token("creator01");
+
+        // 演示数据中活动 1 的投稿 #1（creator01 提交）已有评审记录
+        String awardBody = "{\"awards\":[{\"submissionId\":1,\"awardLevel\":\"FIRST\"}]}";
+        mockMvc.perform(post("/api/v1/admin/events/" + ONGOING_EVENT + "/awards")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(awardBody)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
+
+        // 重复确认完全相同的奖项，不应产生第二条重复通知
+        mockMvc.perform(post("/api/v1/admin/events/" + ONGOING_EVENT + "/awards")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(awardBody)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
+
+        MvcResult notifications = mockMvc.perform(get("/api/v1/notifications")
+                        .param("size", "20")
+                        .header("Authorization", "Bearer " + creatorToken))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode records = readJson(notifications).path("data").path("records");
+        int matched = 0;
+        for (JsonNode n : records) {
+            if ("EVENT_NOTICE".equals(n.path("type").asText())
+                    && "EVENT".equals(n.path("relatedType").asText())
+                    && n.path("relatedId").asLong() == ONGOING_EVENT
+                    && n.path("content").asText().contains("一等奖")) {
+                matched++;
+            }
+        }
+        assertEquals(1, matched, "确认优秀作品应发送 1 条 EVENT_NOTICE 通知且不重复发送");
+    }
 }

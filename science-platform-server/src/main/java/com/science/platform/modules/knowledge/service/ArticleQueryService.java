@@ -81,7 +81,9 @@ public class ArticleQueryService {
             String escaped = escapeLike(keyword.trim());
             wrapper.and(q -> q.like(ScienceArticle::getTitle, escaped)
                     .or()
-                    .like(ScienceArticle::getSummary, escaped));
+                    .like(ScienceArticle::getSummary, escaped)
+                    .or()
+                    .like(ScienceArticle::getContent, escaped));
         }
 
         // 排序：发布时间倒序，同一时间按 id 倒序保证分页稳定

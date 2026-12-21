@@ -9,6 +9,11 @@ spring:
   profiles:
     active: ${SPRING_PROFILES_ACTIVE:local}
 
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 10MB
+
   datasource:
     driver-class-name: com.mysql.cj.jdbc.Driver
     url: jdbc:mysql://localhost:3306/science_platform?useUnicode=true&characterEncoding=utf8&serverTimezone=Asia/Shanghai&useSSL=false&allowPublicKeyRetrieval=true&rewriteBatchedStatements=true
@@ -59,6 +64,9 @@ app:
     # 令牌有效期（分钟）
     expire-minutes: 120
     issuer: science-platform
+
+  upload:
+    dir: ${APP_UPLOAD_DIR:./uploads}
 
 logging:
   level:

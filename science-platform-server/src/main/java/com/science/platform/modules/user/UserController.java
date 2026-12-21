@@ -1,6 +1,7 @@
 package com.science.platform.modules.user;
 
 import com.science.platform.common.ApiResponse;
+import com.science.platform.modules.user.dto.ChangePasswordRequest;
 import com.science.platform.modules.user.dto.UpdateProfileRequest;
 import com.science.platform.modules.user.service.UserOverviewService;
 import com.science.platform.modules.user.service.UserService;
@@ -44,6 +45,15 @@ public class UserController {
     public ApiResponse<UserProfileVO> updateMe(@Valid @RequestBody UpdateProfileRequest request) {
         return ApiResponse.success("资料已更新",
                 userService.updateProfile(SecurityUtils.currentUserId(), request));
+    }
+
+    /**
+     * 修改本人登录密码。
+     */
+    @PutMapping("/me/password")
+    public ApiResponse<Void> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
+        userService.changePassword(SecurityUtils.currentUserId(), request);
+        return ApiResponse.success("密码已修改", null);
     }
 
     /**

@@ -81,6 +81,12 @@ class WorkApiTest {
     @Test
     @DisplayName("公开作品列表只返回 PUBLISHED 作品")
     void publicListOnlyPublished() throws Exception {
+        String creatorToken = token("creator01");
+        long pendingId = createWork(creatorToken, "【测试】待审核列表过滤");
+        mockMvc.perform(post("/api/v1/creator/works/" + pendingId + "/submit")
+                        .header("Authorization", "Bearer " + creatorToken))
+                .andExpect(status().isOk());
+
         MvcResult result = mockMvc.perform(get("/api/v1/works").param("size", "50"))
                 .andExpect(status().isOk())
                 .andReturn();
@@ -88,19 +94,23 @@ class WorkApiTest {
         JsonNode records = readJson(result).path("data").path("records");
         assertTrue(records.size() >= 1, "演示数据里应有已发布作品");
 
-        // 不依赖固定总数：只验证「返回的全是 PUBLISHED」且「待审核作品不在其中」，
-        // 这样即使演示数据增减或被手工改动，这条测试也不会误报
         records.forEach(node ->
                 assertEquals("PUBLISHED", node.path("status").asText()));
         records.forEach(node ->
-                assertTrue(node.path("id").asLong() != PENDING_WORK_ID,
+                assertTrue(node.path("id").asLong() != pendingId,
                         "待审核作品不应出现在公开列表"));
     }
 
     @Test
     @DisplayName("待审核作品对前台完全不可见")
     void pendingWorkInvisibleToPublic() throws Exception {
-        mockMvc.perform(get("/api/v1/works/" + PENDING_WORK_ID))
+        String creatorToken = token("creator01");
+        long pendingId = createWork(creatorToken, "【测试】待审核详情不可见");
+        mockMvc.perform(post("/api/v1/creator/works/" + pendingId + "/submit")
+                        .header("Authorization", "Bearer " + creatorToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(get("/api/v1/works/" + pendingId))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value(404));
     }
@@ -414,15 +424,210 @@ class WorkApiTest {
     @Test
     @DisplayName("审核列表默认只返回待审核作品")
     void reviewListDefaultsToPending() throws Exception {
+        String creatorToken = token("creator01");
+        long pendingId = createWork(creatorToken, "【测试】审核列表默认筛选");
+        mockMvc.perform(post("/api/v1/creator/works/" + pendingId + "/submit")
+                        .header("Authorization", "Bearer " + creatorToken))
+                .andExpect(status().isOk());
+
         MvcResult result = mockMvc.perform(get("/api/v1/review/works")
+                        .param("size", "50")
                         .header("Authorization", "Bearer " + token("reviewer01")))
                 .andExpect(status().isOk())
                 .andReturn();
 
         JsonNode records = readJson(result).path("data").path("records");
-        assertEquals(1, records.size(), "演示数据中只有 1 件待审核作品");
-        assertEquals(PENDING_WORK_ID, records.get(0).path("id").asLong());
-        assertNotNull(records.get(0).path("creatorName").asText());
-        assertNull(records.get(0).path("reviewComment").textValue());
+        assertTrue(records.size() >= 1, "应至少返回刚提交的待审核作品");
+        boolean foundPending = false;
+        for (JsonNode node : records) {
+            assertEquals("PENDING", node.path("status").asText(), "默认审核列表只能包含 PENDING 状态作品");
+            if (node.path("id").asLong() == pendingId) {
+                foundPending = true;
+                assertNotNull(node.path("creatorName").asText());
+                assertNull(node.path("reviewComment").textValue());
+            }
+        }
+        assertTrue(foundPending, "应包含刚提交的待审核作品");
+    }
+
+    @Test
+    @DisplayName("编辑作品时修改关联知识分类能够正确持久化")
+    void updateWorkPersistsKnowledgeCategory() throws Exception {
+        String creatorToken = token("creator01");
+        long workId = createWork(creatorToken, "【测试】修改关联学科");
+
+        String updateBody = objectMapper.writeValueAsString(Map.of(
+                "title", "【测试】修改关联学科-已改",
+                "description", "更新描述",
+                "content", "更新内容",
+                "categoryId", 7,
+                "knowledgeCategoryId", 2L));
+
+        mockMvc.perform(put("/api/v1/creator/works/" + workId)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(updateBody)
+                        .header("Authorization", "Bearer " + creatorToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.knowledgeCategoryId").value(2));
+
+        mockMvc.perform(get("/api/v1/creator/works/" + workId)
+                        .header("Authorization", "Bearer " + creatorToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.knowledgeCategoryId").value(2))
+                .andExpect(jsonPath("$.data.knowledgeCategoryName").value("生命科学"));
+    }
+
+    @Test
+    @DisplayName("作品审核通过与驳回均向创作者发送站内通知")
+    void approveAndRejectWorkSendNotifications() throws Exception {
+        String creatorToken = token("creator01");
+        String reviewerToken = token("reviewer01");
+
+        long approvedId = createWork(creatorToken, "【测试通知】通过作品");
+        long rejectedId = createWork(creatorToken, "【测试通知】驳回作品");
+
+        mockMvc.perform(post("/api/v1/creator/works/" + approvedId + "/submit")
+                        .header("Authorization", "Bearer " + creatorToken))
+                .andExpect(status().isOk());
+        mockMvc.perform(post("/api/v1/creator/works/" + rejectedId + "/submit")
+                        .header("Authorization", "Bearer " + creatorToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/review/works/" + approvedId + "/approve")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"comment\":\"内容准确清晰\"}")
+                        .header("Authorization", "Bearer " + reviewerToken))
+                .andExpect(status().isOk());
+
+        mockMvc.perform(post("/api/v1/review/works/" + rejectedId + "/reject")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"comment\":\"缺少数据来源说明\"}")
+                        .header("Authorization", "Bearer " + reviewerToken))
+                .andExpect(status().isOk());
+
+        MvcResult notifications = mockMvc.perform(get("/api/v1/notifications")
+                        .param("size", "20")
+                        .header("Authorization", "Bearer " + creatorToken))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode records = readJson(notifications).path("data").path("records");
+        boolean foundApprove = false;
+        boolean foundReject = false;
+        for (JsonNode n : records) {
+            if ("REVIEW_RESULT".equals(n.path("type").asText())
+                    && "WORK".equals(n.path("relatedType").asText())) {
+                if (n.path("relatedId").asLong() == approvedId
+                        && "创意作品审核通过".equals(n.path("title").asText())
+                        && n.path("content").asText().contains("内容准确清晰")) {
+                    foundApprove = true;
+                }
+                if (n.path("relatedId").asLong() == rejectedId
+                        && "创意作品未通过审核".equals(n.path("title").asText())
+                        && n.path("content").asText().contains("缺少数据来源说明")) {
+                    foundReject = true;
+                }
+            }
+        }
+        assertTrue(foundApprove, "作品审核通过应生成 REVIEW_RESULT 通知");
+        assertTrue(foundReject, "作品审核驳回应生成 REVIEW_RESULT 通知");
+    }
+
+    @Test
+    @DisplayName("作品审核列表传 status=ALL（不区分大小写）返回跨状态作品")
+    void reviewListWithStatusAllReturnsMultipleStatuses() throws Exception {
+        String creatorToken = token("creator01");
+        String reviewerToken = token("reviewer01");
+
+        long pendingId = createWork(creatorToken, "【测试】跨状态查询待审核");
+        mockMvc.perform(post("/api/v1/creator/works/" + pendingId + "/submit")
+                        .header("Authorization", "Bearer " + creatorToken))
+                .andExpect(status().isOk());
+
+        MvcResult result = mockMvc.perform(get("/api/v1/review/works")
+                        .param("status", "all")
+                        .param("size", "50")
+                        .header("Authorization", "Bearer " + reviewerToken))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode records = readJson(result).path("data").path("records");
+        boolean hasPending = false;
+        boolean hasPublished = false;
+        for (JsonNode node : records) {
+            String st = node.path("status").asText();
+            if ("PENDING".equals(st)) {
+                hasPending = true;
+            } else if ("PUBLISHED".equals(st)) {
+                hasPublished = true;
+            }
+        }
+        assertTrue(hasPending, "status=ALL 应包含 PENDING 作品");
+        assertTrue(hasPublished, "status=ALL 应包含 PUBLISHED 作品");
+    }
+
+    @Test
+    @DisplayName("已下架作品可在工作台重新上架，恢复公开展示并通知作者")
+    void republishRestoresOfflineWorkAndNotifiesCreator() throws Exception {
+        String reviewerToken = token("reviewer01");
+        String creatorToken = token("creator01");
+
+        // 先下架已发布作品
+        mockMvc.perform(post("/api/v1/review/works/" + WORK_OF_CREATOR01 + "/offline")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"comment\":\"临时下架核查\"}")
+                        .header("Authorization", "Bearer " + reviewerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("OFFLINE"));
+
+        mockMvc.perform(get("/api/v1/works/" + WORK_OF_CREATOR01))
+                .andExpect(status().isNotFound());
+
+        // 普通创作者无权调用重新上架接口 → 403
+        mockMvc.perform(post("/api/v1/review/works/" + WORK_OF_CREATOR01 + "/republish")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}")
+                        .header("Authorization", "Bearer " + creatorToken))
+                .andExpect(status().isForbidden());
+
+        // 评审员重新上架 → PUBLISHED，前台重新可见
+        mockMvc.perform(post("/api/v1/review/works/" + WORK_OF_CREATOR01 + "/republish")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"comment\":\"复核无误，恢复展示\"}")
+                        .header("Authorization", "Bearer " + reviewerToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.status").value("PUBLISHED"))
+                .andExpect(jsonPath("$.data.reviewComment").value("复核无误，恢复展示"));
+
+        mockMvc.perform(get("/api/v1/works/" + WORK_OF_CREATOR01))
+                .andExpect(status().isOk());
+
+        // 校验作者收到重新上架通知
+        MvcResult notifications = mockMvc.perform(get("/api/v1/notifications")
+                        .param("size", "20")
+                        .header("Authorization", "Bearer " + creatorToken))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        boolean foundRepublishNotice = false;
+        for (JsonNode n : readJson(notifications).path("data").path("records")) {
+            if ("REVIEW_RESULT".equals(n.path("type").asText())
+                    && "WORK".equals(n.path("relatedType").asText())
+                    && n.path("relatedId").asLong() == WORK_OF_CREATOR01
+                    && "作品已重新上架".equals(n.path("title").asText())
+                    && n.path("content").asText().contains("复核无误，恢复展示")) {
+                foundRepublishNotice = true;
+                break;
+            }
+        }
+        assertTrue(foundRepublishNotice, "作品重新上架应生成 REVIEW_RESULT 通知");
+
+        // 已经是 PUBLISHED 状态再次重新上架 → 400
+        mockMvc.perform(post("/api/v1/review/works/" + WORK_OF_CREATOR01 + "/republish")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{}")
+                        .header("Authorization", "Bearer " + reviewerToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("只有已下架的作品可以重新上架"));
     }
 }

@@ -1,15 +1,19 @@
 package com.science.platform.modules.user.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.science.platform.common.exception.BusinessException;
+import com.science.platform.modules.user.dto.ChangePasswordRequest;
 import com.science.platform.modules.user.dto.UpdateProfileRequest;
 import com.science.platform.modules.user.entity.SysUser;
 import com.science.platform.modules.user.mapper.SysUserMapper;
 import com.science.platform.modules.user.vo.UserProfileVO;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 /**
@@ -22,9 +26,11 @@ import java.util.List;
 public class UserService {
 
     private final SysUserMapper sysUserMapper;
+    private final PasswordEncoder passwordEncoder;
 
-    public UserService(SysUserMapper sysUserMapper) {
+    public UserService(SysUserMapper sysUserMapper, PasswordEncoder passwordEncoder) {
         this.sysUserMapper = sysUserMapper;
+        this.passwordEncoder = passwordEncoder;
     }
 
     /**
@@ -76,6 +82,30 @@ public class UserService {
 
         sysUserMapper.updateById(user);
         return toVO(user, sysUserMapper.selectRoleCodesByUserId(userId));
+    }
+
+    /**
+     * 修改当前用户密码：校验原密码、禁止新旧相同，使用 BCrypt 加密存储。
+     */
+    @Transactional
+    public void changePassword(Long userId, ChangePasswordRequest request) {
+        SysUser user = sysUserMapper.selectById(userId);
+        if (user == null) {
+            throw BusinessException.notFound("用户不存在");
+        }
+        if (!passwordEncoder.matches(request.getOldPassword(), user.getPasswordHash())) {
+            throw new BusinessException("原密码不正确");
+        }
+        if (request.getOldPassword().equals(request.getNewPassword())
+                || passwordEncoder.matches(request.getNewPassword(), user.getPasswordHash())) {
+            throw new BusinessException("新密码不能与原密码相同");
+        }
+
+        LambdaUpdateWrapper<SysUser> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.eq(SysUser::getId, userId)
+                .set(SysUser::getPasswordHash, passwordEncoder.encode(request.getNewPassword()))
+                .set(SysUser::getUpdatedAt, LocalDateTime.now());
+        sysUserMapper.update(null, wrapper);
     }
 
     /**

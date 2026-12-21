@@ -59,6 +59,33 @@ public class InteractionTargetResolver {
     }
 
     /**
+     * 校验反馈目标真实存在（文章、作品或评论，不限制必须为公开状态）。
+     *
+     * @throws BusinessException 目标不存在时抛出 404，类型不支持时抛出 400
+     */
+    public void requireExistingTarget(String targetType, Long targetId) {
+        if (TYPE_ARTICLE.equals(targetType)) {
+            if (articleMapper.selectById(targetId) == null) {
+                throw BusinessException.notFound("反馈目标文章不存在");
+            }
+            return;
+        }
+        if (TYPE_WORK.equals(targetType)) {
+            if (workMapper.selectById(targetId) == null) {
+                throw BusinessException.notFound("反馈目标作品不存在");
+            }
+            return;
+        }
+        if (TYPE_COMMENT.equals(targetType)) {
+            if (commentMapper.selectById(targetId) == null) {
+                throw BusinessException.notFound("反馈目标评论不存在");
+            }
+            return;
+        }
+        throw new BusinessException("不支持的目标类型：" + targetType);
+    }
+
+    /**
      * 取目标标题，用于后台展示与通知文案。
      *
      * @return 标题；目标已不存在时返回「已删除内容」

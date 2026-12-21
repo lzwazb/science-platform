@@ -33,6 +33,7 @@ import java.util.stream.Collectors;
 public class CommentService {
 
     private static final String STATUS_VISIBLE = "VISIBLE";
+    private static final String STATUS_HIDDEN = "HIDDEN";
     private static final String STATUS_DELETED = "DELETED";
 
     private final InteractionCommentMapper commentMapper;
@@ -179,6 +180,60 @@ public class CommentService {
                     comment.getTargetId(),
                     "删除评论 #" + id + "（" + comment.getTargetType() + "#" + comment.getTargetId() + "）");
         }
+    }
+
+    /**
+     * 管理员隐藏评论（VISIBLE -> HIDDEN）：前台立即隐藏，后续可恢复显示。
+     */
+    @Transactional
+    public void hide(Long id, Long operatorId) {
+        InteractionComment comment = commentMapper.selectById(id);
+        if (comment == null) {
+            throw BusinessException.notFound("评论不存在");
+        }
+        if (!STATUS_VISIBLE.equals(comment.getStatus())) {
+            throw new BusinessException("只有正常状态的评论可以隐藏");
+        }
+
+        LambdaUpdateWrapper<InteractionComment> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.eq(InteractionComment::getId, id)
+                .eq(InteractionComment::getStatus, STATUS_VISIBLE)
+                .set(InteractionComment::getStatus, STATUS_HIDDEN)
+                .set(InteractionComment::getUpdatedAt, LocalDateTime.now());
+        if (commentMapper.update(null, wrapper) == 0) {
+            throw BusinessException.conflict("评论状态已变化，请刷新后重试");
+        }
+
+        operationLogService.record(operatorId, "COMMENT_HIDE", comment.getTargetType(),
+                comment.getTargetId(),
+                "隐藏评论 #" + id + "（" + comment.getTargetType() + "#" + comment.getTargetId() + "）");
+    }
+
+    /**
+     * 管理员恢复显示已隐藏评论（HIDDEN -> VISIBLE）。
+     */
+    @Transactional
+    public void restore(Long id, Long operatorId) {
+        InteractionComment comment = commentMapper.selectById(id);
+        if (comment == null) {
+            throw BusinessException.notFound("评论不存在");
+        }
+        if (!STATUS_HIDDEN.equals(comment.getStatus())) {
+            throw new BusinessException("只有已隐藏的评论可以恢复显示");
+        }
+
+        LambdaUpdateWrapper<InteractionComment> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.eq(InteractionComment::getId, id)
+                .eq(InteractionComment::getStatus, STATUS_HIDDEN)
+                .set(InteractionComment::getStatus, STATUS_VISIBLE)
+                .set(InteractionComment::getUpdatedAt, LocalDateTime.now());
+        if (commentMapper.update(null, wrapper) == 0) {
+            throw BusinessException.conflict("评论状态已变化，请刷新后重试");
+        }
+
+        operationLogService.record(operatorId, "COMMENT_RESTORE", comment.getTargetType(),
+                comment.getTargetId(),
+                "恢复显示评论 #" + id + "（" + comment.getTargetType() + "#" + comment.getTargetId() + "）");
     }
 
     private List<CommentVO> toVOs(List<InteractionComment> comments, Long currentUserId) {

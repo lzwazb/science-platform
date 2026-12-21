@@ -1,6 +1,7 @@
 package com.science.platform.modules.event.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.science.platform.common.exception.BusinessException;
 import com.science.platform.modules.event.entity.CreativeEvent;
 import com.science.platform.modules.event.entity.EventReview;
@@ -36,6 +37,7 @@ public class EventSubmissionService {
 
     public static final String STATUS_SUBMITTED = "SUBMITTED";
     public static final String STATUS_SELECTED = "SELECTED";
+    public static final String STATUS_WITHDRAWN = "WITHDRAWN";
 
     private final EventSubmissionMapper submissionMapper;
     private final EventReviewMapper reviewMapper;
@@ -120,6 +122,43 @@ public class EventSubmissionService {
     }
 
     /**
+     * 撤回本人活动投稿：仅允许待评审（SUBMITTED）且无评审记录的本人投稿，采用 CAS 条件更新。
+     */
+    @Transactional
+    public SubmissionListItemVO withdraw(Long submissionId, Long userId) {
+        EventSubmission submission = submissionMapper.selectById(submissionId);
+        if (submission == null) {
+            throw BusinessException.notFound("投稿记录不存在");
+        }
+        if (!Objects.equals(submission.getSubmitterId(), userId)) {
+            throw BusinessException.forbidden("只能撤回自己的投稿");
+        }
+        if (!STATUS_SUBMITTED.equals(submission.getStatus())) {
+            throw new BusinessException("只有待评审状态的投稿可以撤回");
+        }
+
+        long reviewCount = reviewMapper.selectCount(
+                new LambdaQueryWrapper<EventReview>().eq(EventReview::getSubmissionId, submissionId));
+        if (reviewCount > 0) {
+            throw new BusinessException("该投稿已有评审记录，不能撤回");
+        }
+
+        LambdaUpdateWrapper<EventSubmission> wrapper = new LambdaUpdateWrapper<>();
+        wrapper.eq(EventSubmission::getId, submissionId)
+                .eq(EventSubmission::getStatus, STATUS_SUBMITTED)
+                .set(EventSubmission::getStatus, STATUS_WITHDRAWN)
+                .set(EventSubmission::getUpdatedAt, LocalDateTime.now());
+        int updated = submissionMapper.update(null, wrapper);
+        if (updated == 0) {
+            throw BusinessException.conflict("投稿状态已变化，请刷新后重试");
+        }
+
+        EventSubmission refreshed = submissionMapper.selectById(submissionId);
+        List<SubmissionListItemVO> items = toListItems(List.of(refreshed), null);
+        return items.isEmpty() ? null : items.get(0);
+    }
+
+    /**
      * 我的投稿（可指定活动）。
      */
     public List<SubmissionListItemVO> listMine(Long submitterId, Long eventId, Long reviewerId) {
@@ -138,19 +177,25 @@ public class EventSubmissionService {
     public List<SubmissionListItemVO> listForReview(Long eventId, Long reviewerId) {
         LambdaQueryWrapper<EventSubmission> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(EventSubmission::getEventId, eventId)
+                .ne(EventSubmission::getStatus, STATUS_WITHDRAWN)
                 .orderByAsc(EventSubmission::getSubmittedAt)
                 .orderByAsc(EventSubmission::getId);
         return toListItems(submissionMapper.selectList(wrapper), reviewerId);
     }
 
     /**
-     * 某活动的公开参赛作品列表。
+     * 某活动的公开参赛作品列表（排除已撤回投稿）。
      *
      * <p>与评审列表的区别：清空评审得分、评审人数与「我已评」标记，
      * 公开页面只展示作品、投稿人、投稿时间与状态。</p>
      */
     public List<SubmissionListItemVO> listForPublic(Long eventId) {
-        List<SubmissionListItemVO> items = listForReview(eventId, null);
+        LambdaQueryWrapper<EventSubmission> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(EventSubmission::getEventId, eventId)
+                .ne(EventSubmission::getStatus, STATUS_WITHDRAWN)
+                .orderByAsc(EventSubmission::getSubmittedAt)
+                .orderByAsc(EventSubmission::getId);
+        List<SubmissionListItemVO> items = toListItems(submissionMapper.selectList(wrapper), null);
         items.forEach(item -> {
             item.setAverageScore(null);
             item.setReviewCount(0L);
@@ -160,11 +205,12 @@ public class EventSubmissionService {
     }
 
     /**
-     * 统计某活动的投稿数。
+     * 统计某活动的有效投稿数（不含已撤回）。
      */
     public long countByEvent(Long eventId) {
         LambdaQueryWrapper<EventSubmission> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(EventSubmission::getEventId, eventId);
+        wrapper.eq(EventSubmission::getEventId, eventId)
+                .ne(EventSubmission::getStatus, STATUS_WITHDRAWN);
         return submissionMapper.selectCount(wrapper);
     }
 
@@ -231,11 +277,25 @@ public class EventSubmissionService {
                         .collect(Collectors.toMap(SysUser::getId, SysUser::getNickname));
 
         List<Long> submissionIds = submissions.stream().map(EventSubmission::getId).toList();
-        Map<Long, Double> averageScores = averageScoresOf(submissionIds);
-        Map<Long, Long> reviewCounts = reviewCountsOf(submissionIds);
+        // 一次查询全部关联评审记录，在内存中计算均分、评审数与当前评审员标记（消除重复查询）
+        List<EventReview> allReviews = submissionIds.isEmpty()
+                ? Collections.emptyList()
+                : reviewMapper.selectList(new LambdaQueryWrapper<EventReview>()
+                        .in(EventReview::getSubmissionId, submissionIds));
+        Map<Long, Double> averageScores = allReviews.stream()
+                .collect(Collectors.groupingBy(
+                        EventReview::getSubmissionId,
+                        Collectors.averagingInt(EventReview::getScore)));
+        Map<Long, Long> reviewCounts = allReviews.stream()
+                .collect(Collectors.groupingBy(
+                        EventReview::getSubmissionId,
+                        Collectors.counting()));
         Set<Long> reviewedByMe = reviewerId == null
                 ? Collections.emptySet()
-                : reviewedSubmissionIds(reviewerId, submissionIds);
+                : allReviews.stream()
+                        .filter(r -> Objects.equals(r.getReviewerId(), reviewerId))
+                        .map(EventReview::getSubmissionId)
+                        .collect(Collectors.toSet());
         Map<Long, String> knowledgeNames = knowledgeCategoryNamesOf(works);
 
         return submissions.stream().map(submission -> {
@@ -305,27 +365,5 @@ public class EventSubmissionService {
                 .collect(Collectors.groupingBy(
                         EventReview::getSubmissionId,
                         Collectors.averagingInt(EventReview::getScore)));
-    }
-
-    private Map<Long, Long> reviewCountsOf(List<Long> submissionIds) {
-        if (submissionIds.isEmpty()) {
-            return Collections.emptyMap();
-        }
-        LambdaQueryWrapper<EventReview> wrapper = new LambdaQueryWrapper<>();
-        wrapper.in(EventReview::getSubmissionId, submissionIds);
-        return reviewMapper.selectList(wrapper).stream()
-                .collect(Collectors.groupingBy(EventReview::getSubmissionId, Collectors.counting()));
-    }
-
-    private Set<Long> reviewedSubmissionIds(Long reviewerId, List<Long> submissionIds) {
-        if (submissionIds.isEmpty()) {
-            return Collections.emptySet();
-        }
-        LambdaQueryWrapper<EventReview> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(EventReview::getReviewerId, reviewerId)
-                .in(EventReview::getSubmissionId, submissionIds);
-        return reviewMapper.selectList(wrapper).stream()
-                .map(EventReview::getSubmissionId)
-                .collect(Collectors.toSet());
     }
 }

@@ -329,7 +329,7 @@ INSERT INTO `creative_event` (`id`, `title`, `description`, `rules`, `cover_url`
 3. 作品须已通过审核、处于「已发布」状态才能投稿；
 4. 涉及数据的部分须标注来源，不接受虚构引用；
 5. 评审按科学性 40%、可读性 30%、创意 30% 打分，满分 5 分。',
- '/images/events/autumn.svg', '2026-10-01 00:00:00', '2026-12-31 23:59:59', 'PUBLISHED', 2, '2026-09-25 10:00:00', '2026-09-25 10:00:00', 0),
+ '/images/events/autumn.jpg', '2026-10-01 00:00:00', '2026-12-31 23:59:59', 'PUBLISHED', 2, '2026-09-25 10:00:00', '2026-09-25 10:00:00', 0),
 
 (2, '地球回响 · 2026 春季低碳生活创意展',
  '已结束的春季征集，主题为低碳生活方式的可视化表达，评选并展示优秀作品。',
@@ -337,7 +337,7 @@ INSERT INTO `creative_event` (`id`, `title`, `description`, `rules`, `cover_url`
 2. 作品须与“低碳生活”直接相关，且已通过审核、处于「已发布」状态；
 3. 评审按科学性 40%、实用性 30%、创意 30% 打分，满分 5 分；
 4. 活动结束后由管理员确认优秀作品名单并公示。',
- '/images/events/spring.svg', '2026-03-01 00:00:00', '2026-05-31 23:59:59', 'CLOSED', 2, '2026-02-20 10:00:00', '2026-06-10 16:00:00', 0);
+ '/images/events/spring.jpg', '2026-03-01 00:00:00', '2026-05-31 23:59:59', 'CLOSED', 2, '2026-02-20 10:00:00', '2026-06-10 16:00:00', 0);
 
 INSERT INTO `event_submission` (`id`, `event_id`, `work_id`, `submitter_id`, `status`, `award_level`, `submitted_at`, `created_at`, `updated_at`) VALUES
 (1, 1, 1, 4, 'SUBMITTED', NULL, '2026-10-08 19:30:00', '2026-10-08 19:30:00', '2026-10-08 19:30:00'),
@@ -378,7 +378,7 @@ INSERT INTO `interaction_favorite` (`id`, `user_id`, `target_type`, `target_id`,
 (4, 3, 'ARTICLE', 3, '2026-03-07 09:25:00');
 
 INSERT INTO `content_feedback` (`id`, `user_id`, `target_type`, `target_id`, `feedback_type`, `description`, `status`, `handler_id`, `handle_comment`, `created_at`, `updated_at`, `handled_at`) VALUES
-(1, 6, 'COMMENT', 6, 'WRONG_CONTENT', '这条评论在问证书类型对比，内容本身没有问题，不应该被隐藏，建议恢复。', 'RESOLVED', 2, '经复核，该评论未违反社区规则，已恢复为可见状态。', '2026-04-10 08:40:00', '2026-04-10 09:05:00', '2026-04-10 09:05:00'),
+(1, 6, 'COMMENT', 6, 'OTHER', '这条评论在问证书类型对比，内容本身没有问题，不应该被隐藏，建议恢复。', 'RESOLVED', 2, '经复核，该评论未违反社区规则，已恢复为可见状态。', '2026-04-10 08:40:00', '2026-04-10 09:05:00', '2026-04-10 09:05:00'),
 (2, 6, 'ARTICLE', 6, 'SUGGESTION', '希望文章末尾能补一段“结构预测结果如何使用”的说明，现在读完不太清楚预测出来的结构能干什么。', 'PENDING', NULL, NULL, '2026-10-25 21:00:00', '2026-10-25 21:00:00', NULL);
 
 -- =============================================================================

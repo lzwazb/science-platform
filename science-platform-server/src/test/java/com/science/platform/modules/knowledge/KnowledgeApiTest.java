@@ -265,4 +265,53 @@ class KnowledgeApiTest {
                 .getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertFalse(raw.contains("草稿专题"), "公开专题列表不应出现草稿专题");
     }
+
+    @Test
+    @DisplayName("关键词搜索覆盖文章正文且不泄露草稿文章")
+    void searchMatchesArticleContentWithoutLeakingDrafts() throws Exception {
+        String adminToken = adminToken();
+        String uniqueToken = "UNIQUE_BODY_TOKEN_2026";
+
+        // 创建一篇已发布文章（关键词仅出现在正文）
+        MvcResult pubCreated = mockMvc.perform(post("/api/v1/admin/articles")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "【测试】正文检索已发布",
+                                "summary", "摘要不含关键词",
+                                "content", "这是正文内容，包含专属词 " + uniqueToken + " 用于验证正文检索。",
+                                "categoryId", 1)))
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        long publishedId = readJson(pubCreated).path("data").path("id").asLong();
+        mockMvc.perform(post("/api/v1/admin/articles/" + publishedId + "/publish")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
+
+        // 创建一篇草稿文章（正文同样包含该关键词）
+        MvcResult draftCreated = mockMvc.perform(post("/api/v1/admin/articles")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(Map.of(
+                                "title", "【测试】正文检索草稿",
+                                "summary", "草稿摘要",
+                                "content", "草稿正文也包含 " + uniqueToken,
+                                "categoryId", 1)))
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        long draftId = readJson(draftCreated).path("data").path("id").asLong();
+
+        // 公开搜索应仅命中已发布文章，绝不泄露草稿
+        MvcResult searchRes = mockMvc.perform(get("/api/v1/articles")
+                        .param("keyword", uniqueToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.records.length()").value(1))
+                .andExpect(jsonPath("$.data.records[0].id").value(publishedId))
+                .andReturn();
+
+        assertTrue(publishedId != draftId, "已发布文章与草稿应为不同记录");
+        String raw = searchRes.getResponse().getContentAsString(StandardCharsets.UTF_8);
+        assertFalse(raw.contains("【测试】正文检索草稿"), "公开搜索不应泄露草稿文章");
+    }
 }

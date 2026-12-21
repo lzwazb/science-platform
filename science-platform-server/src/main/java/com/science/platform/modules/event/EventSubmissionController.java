@@ -62,4 +62,13 @@ public class EventSubmissionController {
         return ApiResponse.success(submissionService.listMine(
                 SecurityUtils.currentUserId(), null, null));
     }
+
+    /**
+     * 撤回本人待评审活动投稿。
+     */
+    @PostMapping("/submissions/{id}/withdraw")
+    public ApiResponse<SubmissionListItemVO> withdraw(@PathVariable Long id) {
+        return ApiResponse.success("投稿已撤回",
+                submissionService.withdraw(id, SecurityUtils.currentUserId()));
+    }
 }

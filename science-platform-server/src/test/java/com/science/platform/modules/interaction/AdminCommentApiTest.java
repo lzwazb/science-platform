@@ -159,4 +159,73 @@ class AdminCommentApiTest {
                 .andExpect(jsonPath("$.message").value(
                         org.hamcrest.Matchers.containsString("不支持的目标类型")));
     }
+
+    @Test
+    @DisplayName("管理员可隐藏正常评论并恢复显示，非管理员无权操作，非法状态流转返回 400")
+    void adminHideAndRestoreCommentLifecycle() throws Exception {
+        String userToken = token("user01");
+        String reviewerToken = token("reviewer01");
+        String adminToken = token("admin01");
+        String marker = "隐藏与恢复测试-" + System.nanoTime();
+        long commentId = createComment(userToken, marker);
+
+        // 评审员无权隐藏 -> 403
+        mockMvc.perform(post("/api/v1/admin/comments/" + commentId + "/hide")
+                        .header("Authorization", "Bearer " + reviewerToken))
+                .andExpect(status().isForbidden());
+
+        // 正常状态不能直接恢复显示 -> 400
+        mockMvc.perform(post("/api/v1/admin/comments/" + commentId + "/restore")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("只有已隐藏的评论可以恢复显示"));
+
+        // 管理员隐藏评论 -> HIDDEN，前台不可见，后台 HIDDEN 筛选可见
+        mockMvc.perform(post("/api/v1/admin/comments/" + commentId + "/hide")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
+        assertEquals("HIDDEN", commentMapper.selectById(commentId).getStatus());
+
+        MvcResult publicAfterHide = mockMvc.perform(get("/api/v1/comments")
+                        .param("targetType", "ARTICLE")
+                        .param("targetId", String.valueOf(ARTICLE_ID))
+                        .param("size", "100"))
+                .andExpect(status().isOk())
+                .andReturn();
+        boolean visibleAfterHide = false;
+        for (JsonNode record : readJson(publicAfterHide).path("data").path("records")) {
+            if (record.path("id").asLong() == commentId) {
+                visibleAfterHide = true;
+                break;
+            }
+        }
+        assertTrue(!visibleAfterHide, "隐藏后的评论不应出现在前台列表");
+
+        // 已隐藏再次隐藏 -> 400
+        mockMvc.perform(post("/api/v1/admin/comments/" + commentId + "/hide")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value("只有正常状态的评论可以隐藏"));
+
+        // 管理员恢复显示 -> VISIBLE，前台重新可见
+        mockMvc.perform(post("/api/v1/admin/comments/" + commentId + "/restore")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk());
+        assertEquals("VISIBLE", commentMapper.selectById(commentId).getStatus());
+
+        MvcResult publicAfterRestore = mockMvc.perform(get("/api/v1/comments")
+                        .param("targetType", "ARTICLE")
+                        .param("targetId", String.valueOf(ARTICLE_ID))
+                        .param("size", "100"))
+                .andExpect(status().isOk())
+                .andReturn();
+        boolean visibleAfterRestore = false;
+        for (JsonNode record : readJson(publicAfterRestore).path("data").path("records")) {
+            if (record.path("id").asLong() == commentId) {
+                visibleAfterRestore = true;
+                break;
+            }
+        }
+        assertTrue(visibleAfterRestore, "恢复显示后的评论应重新出现在前台列表");
+    }
 }

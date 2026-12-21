@@ -12,7 +12,10 @@ import com.science.platform.modules.event.mapper.CreativeEventMapper;
 import com.science.platform.modules.event.mapper.EventReviewMapper;
 import com.science.platform.modules.event.mapper.EventSubmissionMapper;
 import com.science.platform.modules.event.vo.SubmissionListItemVO;
+import com.science.platform.modules.notification.service.NotificationService;
 import com.science.platform.modules.system.service.OperationLogService;
+import com.science.platform.modules.work.entity.CreatorWork;
+import com.science.platform.modules.work.mapper.CreatorWorkMapper;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -21,6 +24,7 @@ import org.springframework.util.StringUtils;
 import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 
 /**
@@ -32,18 +36,24 @@ public class EventReviewService {
     private final EventReviewMapper reviewMapper;
     private final EventSubmissionMapper submissionMapper;
     private final CreativeEventMapper eventMapper;
+    private final CreatorWorkMapper workMapper;
     private final EventSubmissionService submissionService;
+    private final NotificationService notificationService;
     private final OperationLogService operationLogService;
 
     public EventReviewService(EventReviewMapper reviewMapper,
                               EventSubmissionMapper submissionMapper,
                               CreativeEventMapper eventMapper,
+                              CreatorWorkMapper workMapper,
                               EventSubmissionService submissionService,
+                              NotificationService notificationService,
                               OperationLogService operationLogService) {
         this.reviewMapper = reviewMapper;
         this.submissionMapper = submissionMapper;
         this.eventMapper = eventMapper;
+        this.workMapper = workMapper;
         this.submissionService = submissionService;
+        this.notificationService = notificationService;
         this.operationLogService = operationLogService;
     }
 
@@ -148,12 +158,28 @@ public class EventReviewService {
                 throw new BusinessException("投稿 #" + submission.getId() + " 还没有任何评审记录，不能直接标为优秀");
             }
 
+            boolean alreadySameAward = EventSubmissionService.STATUS_SELECTED.equals(submission.getStatus())
+                    && Objects.equals(submission.getAwardLevel(), item.getAwardLevel());
+
             LambdaUpdateWrapper<EventSubmission> updateWrapper = new LambdaUpdateWrapper<>();
             updateWrapper.eq(EventSubmission::getId, submission.getId())
                     .set(EventSubmission::getAwardLevel, item.getAwardLevel())
                     .set(EventSubmission::getStatus, EventSubmissionService.STATUS_SELECTED)
                     .set(EventSubmission::getUpdatedAt, LocalDateTime.now());
             submissionMapper.update(null, updateWrapper);
+
+            if (!alreadySameAward) {
+                CreatorWork work = workMapper.selectById(submission.getWorkId());
+                String workTitle = work == null ? "参赛作品" : "《" + work.getTitle() + "》";
+                notificationService.send(
+                        submission.getSubmitterId(),
+                        "EVENT_NOTICE",
+                        "活动结果公示",
+                        "你参加「" + event.getTitle() + "」的作品" + workTitle
+                                + "被评为优秀作品（" + awardLevelText(item.getAwardLevel()) + "）。",
+                        "EVENT",
+                        eventId);
+            }
         }
 
         operationLogService.record(operatorId, "EVENT_AWARD_CONFIRM", "EVENT", eventId,
@@ -197,5 +223,15 @@ public class EventReviewService {
         return event != null && StringUtils.hasText(event.getStatus())
                 && !EventService.STATUS_DRAFT.equals(event.getStatus())
                 && !EventService.STATUS_CANCELLED.equals(event.getStatus());
+    }
+
+    private String awardLevelText(String awardLevel) {
+        return switch (awardLevel == null ? "" : awardLevel) {
+            case "FIRST" -> "一等奖";
+            case "SECOND" -> "二等奖";
+            case "THIRD" -> "三等奖";
+            case "EXCELLENT" -> "优秀奖";
+            default -> awardLevel;
+        };
     }
 }
