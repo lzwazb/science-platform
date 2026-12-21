@@ -61,13 +61,6 @@ export function deleteWork(id) {
   return request.delete(`/creator/works/${id}`)
 }
 
-/**
- * 更新作品关联的文章。
- */
-export function updateWorkArticles(id, articleIds) {
-  return request.put(`/creator/works/${id}/articles`, { articleIds })
-}
-
 // ---------------- 审核 ----------------
 
 /**
@@ -103,4 +96,11 @@ export function rejectWork(id, comment) {
  */
 export function offlineWork(id, comment) {
   return request.post(`/review/works/${id}/offline`, { comment })
+}
+
+/**
+ * 重新上架已下架作品。
+ */
+export function republishWork(id, comment) {
+  return request.post(`/review/works/${id}/republish`, { comment })
 }

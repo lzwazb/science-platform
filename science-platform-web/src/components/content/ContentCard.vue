@@ -16,7 +16,7 @@
  *
  * 需要覆盖底部信息时用 #footer 插槽；需要在封面上加角标时用 #badge 插槽。
  */
-import { computed } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { RouterLink } from 'vue-router'
 import { themeOf } from '@/constants/dict'
 
@@ -45,12 +45,20 @@ const catColor = computed(() => props.categoryColor || themeOf(props.category).c
 const fallbackChar = computed(() => (props.title || '?').charAt(0))
 const showFooter = computed(() => Boolean(props.left || props.right))
 const showMeta = computed(() => Boolean(props.category || props.tag || props.metaRight))
+
+const imgBroken = ref(false)
+watch(
+  () => props.cover,
+  () => {
+    imgBroken.value = false
+  },
+)
 </script>
 
 <template>
   <RouterLink :to="to" class="content-card" :style="{ '--cat': catColor }">
     <div class="content-card__cover">
-      <img v-if="cover" :src="cover" :alt="title" loading="lazy" />
+      <img v-if="cover && !imgBroken" :src="cover" :alt="title" loading="lazy" @error="imgBroken = true" />
       <div v-else class="content-card__cover-fallback">{{ fallbackChar }}</div>
       <slot name="badge" />
     </div>
@@ -84,29 +92,32 @@ const showMeta = computed(() => Boolean(props.category || props.tag || props.met
 </template>
 
 <style scoped>
+/* 紧凑精致白纸卡片：在暖纸底上边界清晰、信息密度高、扫描效率快 */
 .content-card {
   display: flex;
   flex-direction: column;
-  border-radius: 14px;
-  background: #fff;
+  border-radius: 6px;
+  background: var(--sp-surface);
   text-decoration: none;
   overflow: hidden;
-  box-shadow: 0 1px 2px rgba(24, 44, 68, 0.05);
-  /* 纯阴影在浅色底上会显得悬浮，补一条几乎看不见的边框把卡片压住 */
-  border: 1px solid rgba(24, 44, 68, 0.06);
-  transition: box-shadow 0.22s ease, transform 0.22s ease, border-color 0.22s ease;
+  border: 1px solid var(--sp-border);
+  box-shadow: 0 1px 2px rgba(25, 28, 30, 0.03);
+  transition:
+    box-shadow 0.2s ease,
+    transform 0.2s ease,
+    border-color 0.2s ease;
 }
 
 .content-card:hover {
-  box-shadow: 0 14px 30px -8px rgba(24, 44, 68, 0.18);
-  border-color: rgba(24, 44, 68, 0.1);
-  transform: translateY(-3px);
+  box-shadow: 0 10px 24px -8px rgba(25, 28, 30, 0.14);
+  border-color: var(--sp-border-strong);
+  transform: translateY(-2px);
 }
 
 .content-card__cover {
   position: relative;
   aspect-ratio: 16 / 9;
-  background: var(--sp-primary-soft);
+  background: var(--sp-bg-warm);
   overflow: hidden;
 }
 
@@ -115,27 +126,28 @@ const showMeta = computed(() => Boolean(props.category || props.tag || props.met
   height: 100%;
   object-fit: cover;
   display: block;
-  transition: transform 0.5s cubic-bezier(0.22, 0.61, 0.36, 1);
+  transition: transform 0.45s cubic-bezier(0.22, 0.61, 0.36, 1);
 }
 
 .content-card:hover .content-card__cover img {
-  transform: scale(1.045);
+  transform: scale(1.04);
 }
 
-/* 学科色极淡叠色：让同类内容成组，同时不抢画面本身 */
 .content-card__cover::after {
   content: '';
   position: absolute;
-  inset: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 2px;
   background: var(--cat, var(--sp-primary));
   opacity: 0;
-  mix-blend-mode: soft-light;
-  transition: opacity 0.22s ease;
+  transition: opacity 0.2s ease;
   pointer-events: none;
 }
 
 .content-card:hover .content-card__cover::after {
-  opacity: 0.35;
+  opacity: 0.95;
 }
 
 .content-card__cover-fallback {
@@ -143,16 +155,18 @@ const showMeta = computed(() => Boolean(props.category || props.tag || props.met
   height: 100%;
   display: grid;
   place-items: center;
-  font-size: 32px;
+  font-family: var(--sp-font-serif);
+  font-size: 30px;
   font-weight: 700;
   color: var(--cat, var(--sp-primary-dark));
+  background: var(--sp-bg-warm);
 }
 
 .content-card__body {
   display: flex;
   flex-direction: column;
-  gap: 7px;
-  padding: 13px 15px 14px;
+  gap: 6px;
+  padding: 12px 14px 13px;
   flex: 1;
 }
 
@@ -160,7 +174,7 @@ const showMeta = computed(() => Boolean(props.category || props.tag || props.met
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 8px;
+  gap: 6px;
 }
 
 .content-card__meta-left {
@@ -170,20 +184,20 @@ const showMeta = computed(() => Boolean(props.category || props.tag || props.met
   min-width: 0;
 }
 
-/* 与学科并列的中性标签：形态这类非学科信息不该抢学科色 */
 .content-card__tag {
-  padding: 1px 7px;
+  padding: 1px 6px;
   border: 1px solid var(--sp-border);
-  border-radius: 9px;
+  border-radius: 3px;
   font-size: 11px;
-  line-height: 1.5;
+  line-height: 1.45;
   color: var(--sp-text-muted);
-  background: #fafcff;
+  background: var(--sp-bg);
   white-space: nowrap;
 }
 
 .content-card__meta-right {
-  font-size: 11.5px;
+  font-family: var(--sp-font-mono);
+  font-size: 11px;
   color: var(--sp-text-faint);
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
@@ -195,42 +209,40 @@ const showMeta = computed(() => Boolean(props.category || props.tag || props.met
   gap: 5px;
   font-size: 11.5px;
   font-weight: 600;
-  letter-spacing: 0.2px;
   color: var(--cat, var(--sp-primary-dark));
 }
 
 .content-card__cat::before {
   content: '';
-  width: 3px;
-  height: 11px;
-  border-radius: 2px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
   background: var(--cat, var(--sp-primary));
 }
 
 .content-card__title {
   margin: 0;
-  font-size: 13.5px;
+  font-family: var(--sp-font-serif);
+  font-size: 14.5px;
   font-weight: 700;
-  line-height: 1.55;
-  letter-spacing: -0.1px;
+  line-height: 1.45;
   color: var(--sp-text-strong);
   display: -webkit-box;
   -webkit-line-clamp: 2;
   -webkit-box-orient: vertical;
   overflow: hidden;
   transition: color 0.18s ease;
-  /* 两行截断时让两行长度接近，避免第二行只剩孤字 */
   text-wrap: balance;
 }
 
 .content-card:hover .content-card__title {
-  color: var(--cat, var(--sp-primary-dark));
+  color: var(--sp-primary);
 }
 
 .content-card__summary {
   margin: 0;
   font-size: 12.5px;
-  line-height: 1.65;
+  line-height: 1.62;
   color: var(--sp-text-muted);
   display: -webkit-box;
   -webkit-box-orient: vertical;
@@ -243,9 +255,11 @@ const showMeta = computed(() => Boolean(props.category || props.tag || props.met
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  margin-top: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--sp-border);
   font-size: 11.5px;
   color: var(--sp-text-faint);
-  padding-top: 9px;
-  border-top: 1px solid var(--sp-border);
+  font-variant-numeric: tabular-nums;
 }
 </style>

@@ -406,7 +406,8 @@ onMounted(() => {
 .dialog-note {
   margin: 4px 0 0;
   padding: 8px 12px;
-  background: #f4f9ff;
+  background: #faf8f3;
+  border: 1px solid var(--sp-border);
   border-radius: 6px;
   font-size: 12px;
   line-height: 1.7;

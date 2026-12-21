@@ -57,6 +57,7 @@ const menuGroups = computed(() => {
     {
       label: '系统',
       items: [
+        { path: '/admin/logs', label: '操作审计日志', role: ['ADMIN', 'SUPER_ADMIN'] },
         { path: '/admin/users', label: '用户与角色', role: ['SUPER_ADMIN'] },
         { path: '/admin/settings', label: '系统设置', role: ['SUPER_ADMIN'] },
       ],
@@ -138,12 +139,12 @@ watch(
 <style scoped>
 .admin-shell {
   display: grid;
-  grid-template-columns: 196px 1fr;
-  gap: var(--sp-gap-lg);
+  grid-template-columns: 204px 1fr;
+  gap: 22px;
   width: 100%;
-  max-width: 1320px;
+  max-width: 1400px;
   margin: 0 auto;
-  padding: var(--sp-gap-lg) 20px var(--sp-gap-xl);
+  padding: 20px 28px 44px;
   align-items: start;
 }
 
@@ -182,8 +183,11 @@ watch(
 .admin-side {
   position: sticky;
   top: calc(var(--sp-header-height) + 16px);
-  padding: 16px 12px;
+  max-height: calc(100vh - var(--sp-header-height) - 32px);
+  overflow-y: auto;
+  padding: 14px 12px;
   border: 1px solid var(--sp-border);
+  border-top: 3px solid var(--sp-primary);
   border-radius: var(--sp-radius);
   background: var(--sp-surface);
   box-shadow: var(--sp-shadow-sm);
@@ -194,9 +198,9 @@ watch(
   align-items: center;
   justify-content: space-between;
   gap: 8px;
-  padding: 0 6px 12px;
+  padding: 0 6px 10px;
   border-bottom: 1px solid var(--sp-border);
-  margin-bottom: 10px;
+  margin-bottom: 8px;
 }
 
 .admin-side__title {
@@ -208,11 +212,11 @@ watch(
 .admin-side__nav {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 10px;
 }
 
 .admin-side__label {
-  margin: 0 0 4px;
+  margin: 0 0 3px;
   padding-left: 12px;
   font-size: 11px;
   letter-spacing: 0.8px;
@@ -220,8 +224,9 @@ watch(
 }
 
 .admin-side__item {
+  position: relative;
   display: block;
-  padding: 8px 12px;
+  padding: 7px 12px;
   border-radius: var(--sp-radius-sm);
   font-size: 13px;
   color: var(--sp-text);
@@ -232,7 +237,7 @@ watch(
 }
 
 .admin-side__item:hover {
-  background: var(--sp-primary-soft);
+  background: var(--sp-bg);
   color: var(--sp-primary-dark);
 }
 
@@ -242,12 +247,23 @@ watch(
   font-weight: 600;
 }
 
+.admin-side__item--active::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 6px;
+  bottom: 6px;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--sp-primary);
+}
+
 .admin-side__note {
-  margin: 16px 6px 0;
-  padding-top: 12px;
+  margin: 12px 6px 0;
+  padding-top: 10px;
   border-top: 1px dashed var(--sp-border);
   font-size: 11px;
-  line-height: 1.7;
+  line-height: 1.65;
   color: var(--sp-text-faint);
 }
 

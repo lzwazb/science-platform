@@ -2,7 +2,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { getAdminWork, listAdminWorks, offlineWork } from '@/api/adminWork'
+import { getAdminWork, listAdminWorks, offlineWork, republishAdminWork } from '@/api/adminWork'
 import { STATUS_META } from '@/constants/dict'
 
 const router = useRouter()
@@ -102,6 +102,27 @@ async function submitOffline() {
   }
 }
 
+async function handleRepublish(row) {
+  try {
+    await ElMessageBox.confirm(`确认重新上架作品《${row.title}》吗？重新上架后前台将恢复展示。`, '重新上架', {
+      type: 'info',
+      confirmButtonText: '确认上架',
+      cancelButtonText: '取消',
+    })
+  } catch {
+    return
+  }
+
+  try {
+    await republishAdminWork(row.id, '')
+    ElMessage.success('作品已重新上架，已通知作者')
+    detailVisible.value = false
+    fetchRows()
+  } catch {
+    // 错误已提示
+  }
+}
+
 async function handleDeleteConfirm() {
   // 作品不提供物理删除，仅提示
   await ElMessageBox.alert(
@@ -133,7 +154,7 @@ onMounted(fetchRows)
         <h1>作品管理</h1>
         <p>
           跨状态查看全部作品，可查看详情与下架违规内容。审核（待审核 → 通过 / 驳回）在
-          <RouterLink to="/review/works">作品审核工作台</RouterLink>
+          <RouterLink to="/workbench/reviews/works">作品审核工作台</RouterLink>
           中进行，两者共用同一套状态流转逻辑。
         </p>
       </div>
@@ -191,6 +212,14 @@ onMounted(fetchRows)
           >
             下架
           </el-button>
+          <el-button
+            v-else-if="row.status === 'OFFLINE'"
+            link
+            type="success"
+            @click="handleRepublish(row)"
+          >
+            重新上架
+          </el-button>
         </template>
       </el-table-column>
     </el-table>
@@ -244,6 +273,13 @@ onMounted(fetchRows)
           @click="openOffline(detail)"
         >
           下架此作品
+        </el-button>
+        <el-button
+          v-else-if="detail && detail.status === 'OFFLINE'"
+          type="success"
+          @click="handleRepublish(detail)"
+        >
+          重新上架
         </el-button>
       </template>
     </el-dialog>

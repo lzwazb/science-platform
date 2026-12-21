@@ -99,7 +99,7 @@ onMounted(fetchRows)
     </header>
 
     <div class="mine-toolbar">
-      <el-select v-model="filters.status" style="width: 150px" @change="handleFilterChange">
+      <el-select v-model="filters.status" placeholder="全部状态" style="width: 150px" @change="handleFilterChange">
         <el-option v-for="opt in statusOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
       </el-select>
       <span class="mine-toolbar__hint">共 {{ total }} 条</span>

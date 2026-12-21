@@ -16,13 +16,6 @@ export function getSiteStats() {
   return request.get('/site/stats')
 }
 
-/**
- * 已发布公告列表。
- */
-export function listAnnouncements(limit) {
-  return request.get('/announcements', { params: limit ? { limit } : undefined })
-}
-
 // ---------------- 后台（仅超级管理员）----------------
 
 /**

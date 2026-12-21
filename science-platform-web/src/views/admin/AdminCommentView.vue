@@ -1,7 +1,12 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { deleteAdminComment, listAdminComments } from '@/api/interaction'
+import {
+  deleteAdminComment,
+  hideAdminComment,
+  listAdminComments,
+  restoreAdminComment,
+} from '@/api/interaction'
 
 const loading = ref(false)
 const rows = ref([])
@@ -70,6 +75,44 @@ function handleFilterChange() {
   fetchRows()
 }
 
+async function handleHide(row) {
+  try {
+    await ElMessageBox.confirm(
+      '确定隐藏这条评论吗？隐藏后前台将不再展示，后续可随时恢复显示。',
+      '隐藏评论',
+      { type: 'warning', confirmButtonText: '隐藏', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  try {
+    await hideAdminComment(row.id)
+    ElMessage.success('评论已隐藏')
+    fetchRows()
+  } catch {
+    // 错误已提示
+  }
+}
+
+async function handleRestore(row) {
+  try {
+    await ElMessageBox.confirm(
+      '确定恢复显示这条评论吗？恢复后前台评论区将重新展示该条评论。',
+      '恢复显示',
+      { type: 'info', confirmButtonText: '恢复显示', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  try {
+    await restoreAdminComment(row.id)
+    ElMessage.success('评论已恢复显示')
+    fetchRows()
+  } catch {
+    // 错误已提示
+  }
+}
+
 async function handleDelete(row) {
   try {
     await ElMessageBox.confirm(
@@ -97,7 +140,7 @@ onMounted(fetchRows)
     <header class="sp-page-head">
       <div class="sp-page-head__text">
         <h1>评论管理</h1>
-        <p>跨内容查看全部评论，可按目标、状态与关键词检索。删除为逻辑删除，记录保留可追溯。</p>
+        <p>跨内容查看全部评论，可按目标、状态与关键词检索；支持隐藏、恢复显示或逻辑删除，所有治理操作均会留痕可追溯。</p>
       </div>
       <el-button size="small" @click="fetchRows">刷新</el-button>
     </header>
@@ -152,16 +195,33 @@ onMounted(fetchRows)
       <el-table-column label="评论时间" width="170">
         <template #default="{ row }">{{ row.createdAt }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="90" fixed="right">
+      <el-table-column label="操作" width="156" fixed="right">
         <template #default="{ row }">
           <el-button
+            v-if="row.status === 'VISIBLE'"
+            link
+            type="warning"
+            @click="handleHide(row)"
+          >
+            隐藏
+          </el-button>
+          <el-button
+            v-else-if="row.status === 'HIDDEN'"
+            link
+            type="success"
+            @click="handleRestore(row)"
+          >
+            恢复显示
+          </el-button>
+          <el-button
+            v-if="row.status !== 'DELETED'"
             link
             type="danger"
-            :disabled="row.status === 'DELETED'"
             @click="handleDelete(row)"
           >
             删除
           </el-button>
+          <span v-else class="comment-deleted-hint">已删除</span>
         </template>
       </el-table-column>
     </el-table>
@@ -206,5 +266,10 @@ onMounted(fetchRows)
 
 .comment-reply-tag {
   margin-right: 6px;
+}
+
+.comment-deleted-hint {
+  font-size: 12px;
+  color: var(--sp-text-faint);
 }
 </style>

@@ -9,25 +9,40 @@ const events = ref([])
 const selectedEventId = ref(null)
 const submissions = ref([])
 
-const dialogVisible = ref(false)
+const selectedId = ref(null)
 const submitting = ref(false)
-const current = ref(null)
 const form = reactive({
   score: 5,
   comment: '',
 })
 
+const awardLabels = {
+  FIRST: '一等奖',
+  SECOND: '二等奖',
+  THIRD: '三等奖',
+  EXCELLENT: '优秀奖',
+}
+
 const currentEvent = computed(() => events.value.find((e) => e.id === selectedEventId.value) || null)
+const current = computed(() => submissions.value.find((s) => s.id === selectedId.value) || null)
+
+function selectSubmission(row) {
+  if (!row) {
+    selectedId.value = null
+    return
+  }
+  selectedId.value = row.id
+  form.score = 5
+  form.comment = ''
+}
 
 async function fetchEvents() {
   eventsLoading.value = true
   try {
     // 用公开的活动列表接口：评审员没有 /admin/events 的权限，
-    // 原来调管理员接口会 403，页面看起来「进去了但用不了」。
-    // 评审真正需要的投稿与打分接口都在 /review 下，评审员是有权限的。
+    // 评审真正需要的投稿与打分接口都在 /review 下。
     events.value = await listEvents()
     if (events.value.length > 0 && !selectedEventId.value) {
-      // 默认选第一个可评审的活动（非草稿）
       const candidate = events.value.find((e) => e.status !== 'DRAFT') || events.value[0]
       selectedEventId.value = candidate.id
       fetchSubmissions()
@@ -44,18 +59,18 @@ async function fetchSubmissions() {
   loading.value = true
   try {
     submissions.value = await listEventSubmissionsForReview(selectedEventId.value)
+    if (submissions.value.length > 0) {
+      const keep = submissions.value.find((s) => s.id === selectedId.value)
+      selectSubmission(keep || submissions.value[0])
+    } else {
+      selectedId.value = null
+    }
   } catch {
     submissions.value = []
+    selectedId.value = null
   } finally {
     loading.value = false
   }
-}
-
-function openReview(row) {
-  current.value = row
-  form.score = 5
-  form.comment = ''
-  dialogVisible.value = true
 }
 
 async function handleSubmit() {
@@ -71,8 +86,7 @@ async function handleSubmit() {
       comment: form.comment.trim(),
     })
     ElMessage.success('评审已提交')
-    dialogVisible.value = false
-    fetchSubmissions()
+    await fetchSubmissions()
   } catch {
     // 错误已提示
   } finally {
@@ -81,6 +95,7 @@ async function handleSubmit() {
 }
 
 function handleEventChange() {
+  selectedId.value = null
   fetchSubmissions()
 }
 
@@ -104,7 +119,7 @@ onMounted(fetchEvents)
       <el-select
         v-model="selectedEventId"
         placeholder="选择活动"
-        style="width: 320px"
+        style="width: 100%; max-width: 320px"
         :loading="eventsLoading"
         @change="handleEventChange"
       >
@@ -117,7 +132,7 @@ onMounted(fetchEvents)
         />
       </el-select>
       <span class="review-toolbar__hint">共 {{ submissions.length }} 件投稿</span>
-      <el-button size="small" @click="fetchSubmissions">刷新</el-button>
+      <el-button size="small" :loading="loading" @click="fetchSubmissions">刷新</el-button>
     </div>
 
     <el-alert
@@ -130,78 +145,110 @@ onMounted(fetchEvents)
       class="review-tip"
     />
 
-    <el-table v-loading="loading" :data="submissions" border stripe style="width: 100%">
-      <el-table-column prop="id" label="投稿 ID" width="90" />
-      <el-table-column prop="workTitle" label="作品" min-width="200" show-overflow-tooltip />
-      <el-table-column prop="submitterName" label="投稿人" width="110" />
-      <el-table-column label="评审情况" width="150">
-        <template #default="{ row }">
-          <el-tag v-if="row.reviewCount > 0" size="small" type="success">
-            {{ row.reviewCount }} 条 · 均分 {{ row.averageScore }}
-          </el-tag>
-          <el-tag v-else size="small" type="info">暂无评审</el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="我的评审" width="110">
-        <template #default="{ row }">
-          <el-tag v-if="row.reviewedByMe" size="small" type="warning">已评</el-tag>
-          <span v-else class="review-muted">未评</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="获奖" width="100">
-        <template #default="{ row }">
-          <el-tag v-if="row.awardLevel" size="small" type="danger">
-            {{ { FIRST: '一等奖', SECOND: '二等奖', THIRD: '三等奖', EXCELLENT: '优秀奖' }[row.awardLevel] }}
-          </el-tag>
-          <span v-else class="review-muted">—</span>
-        </template>
-      </el-table-column>
-      <el-table-column label="投稿时间" width="170">
-        <template #default="{ row }">{{ row.submittedAt }}</template>
-      </el-table-column>
-      <el-table-column label="操作" width="110" fixed="right">
-        <template #default="{ row }">
-          <el-button link type="primary" @click="openReview(row)">
-            {{ row.reviewedByMe ? '修改评分' : '评分' }}
-          </el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+    <div class="rw-body">
+      <!-- 左侧投稿队列 -->
+      <aside class="rw-list" v-loading="loading">
+        <el-empty
+          v-if="!loading && submissions.length === 0"
+          description="该活动暂无投稿作品"
+          :image-size="68"
+        />
 
-    <el-dialog v-model="dialogVisible" title="投稿评分" width="560px" destroy-on-close>
-      <template v-if="current">
-        <el-descriptions :column="1" border size="small">
-          <el-descriptions-item label="作品">{{ current.workTitle }}</el-descriptions-item>
-          <el-descriptions-item label="投稿人">{{ current.submitterName }}</el-descriptions-item>
-          <el-descriptions-item label="作品说明">{{ current.workDescription || '—' }}</el-descriptions-item>
-        </el-descriptions>
+        <button
+          v-for="row in submissions"
+          :key="row.id"
+          type="button"
+          class="rw-item"
+          :class="{ 'rw-item--active': selectedId === row.id }"
+          @click="selectSubmission(row)"
+        >
+          <div class="rw-item__top">
+            <el-tag v-if="row.reviewedByMe" size="small" type="warning">已评</el-tag>
+            <el-tag v-else size="small" type="info" effect="plain">未评</el-tag>
 
-        <el-form label-width="70px" class="review-form">
-          <el-form-item label="评分">
-            <el-rate v-model="form.score" :max="5" show-score score-template="{value} 分" />
-          </el-form-item>
-          <el-form-item label="评语">
-            <el-input
-              v-model="form.comment"
-              type="textarea"
-              :rows="4"
-              maxlength="1000"
-              show-word-limit
-              placeholder="说明打分依据，例如科学性、可读性、创意"
-            />
-          </el-form-item>
-        </el-form>
+            <el-tag v-if="row.awardLevel" size="small" type="danger">
+              {{ awardLabels[row.awardLevel] || row.awardLevel }}
+            </el-tag>
+            <el-tag v-else-if="row.reviewCount > 0" size="small" type="success" effect="plain">
+              均分 {{ row.averageScore }}
+            </el-tag>
+          </div>
+          <h3 class="rw-item__title">{{ row.workTitle }}</h3>
+          <div class="rw-item__meta">
+            <span>{{ row.submitterName }} · {{ row.reviewCount }} 条评审</span>
+            <span>{{ (row.submittedAt || '').slice(0, 16) }}</span>
+          </div>
+        </button>
+      </aside>
 
-        <p v-if="current.reviewedByMe" class="review-warn">
-          你已经评过这件作品，本次提交会覆盖上次的分数与评语。
-        </p>
-      </template>
+      <!-- 右侧固定作品预览与评分表单 -->
+      <section class="rw-detail">
+        <el-empty
+          v-if="!current"
+          description="在左侧选择一件投稿作品进行评审打分"
+          :image-size="80"
+          class="rw-detail__empty"
+        />
 
-      <template #footer>
-        <el-button @click="dialogVisible = false">取消</el-button>
-        <el-button type="primary" :loading="submitting" @click="handleSubmit">提交评审</el-button>
-      </template>
-    </el-dialog>
+        <template v-else>
+          <div class="event-detail__head">
+            <div>
+              <h2>{{ current.workTitle }}</h2>
+              <div class="event-detail__meta">
+                <span>投稿人：{{ current.submitterName }}</span>
+                <span>投稿时间：{{ current.submittedAt }}</span>
+                <span v-if="current.reviewCount > 0">
+                  当前 {{ current.reviewCount }} 条评审 · 均分 {{ current.averageScore }}
+                </span>
+                <span v-else>暂无评审记录</span>
+              </div>
+            </div>
+            <RouterLink
+              v-if="current.workId"
+              :to="`/works/${current.workId}`"
+              target="_blank"
+              class="event-detail__link"
+            >
+              <el-button size="small" plain>新标签查看完整作品 ↗</el-button>
+            </RouterLink>
+          </div>
+
+          <div v-if="current.workCover" class="event-detail__cover">
+            <img :src="current.workCover" :alt="current.workTitle" />
+          </div>
+
+          <p v-if="current.workDescription" class="event-detail__desc">
+            {{ current.workDescription }}
+          </p>
+
+          <el-form label-width="70px" class="review-form">
+            <el-form-item label="评分">
+              <el-rate v-model="form.score" :max="5" show-score score-template="{value} 分" />
+            </el-form-item>
+            <el-form-item label="评语">
+              <el-input
+                v-model="form.comment"
+                type="textarea"
+                :rows="4"
+                maxlength="1000"
+                show-word-limit
+                placeholder="说明打分依据，例如科学性、可读性、创意"
+              />
+            </el-form-item>
+          </el-form>
+
+          <p v-if="current.reviewedByMe" class="review-warn">
+            你已经评过这件作品，本次提交会覆盖上次的分数与评语。
+          </p>
+
+          <div class="rw-detail__actions">
+            <el-button type="primary" :loading="submitting" @click="handleSubmit">
+              {{ current.reviewedByMe ? '更新评审' : '提交评审' }}
+            </el-button>
+          </div>
+        </template>
+      </section>
+    </div>
   </div>
 </template>
 
@@ -209,7 +256,7 @@ onMounted(fetchEvents)
 .review-page {
   max-width: var(--sp-container-wide);
   margin: 0 auto;
-  padding: var(--sp-gap-lg) 20px var(--sp-gap-xl);
+  padding: 4px 0 var(--sp-gap-lg);
 }
 
 .review-head {
@@ -217,7 +264,7 @@ onMounted(fetchEvents)
   align-items: flex-start;
   justify-content: space-between;
   gap: 20px;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 
 .review-head h1 {
@@ -236,8 +283,9 @@ onMounted(fetchEvents)
 
 .review-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   margin-bottom: 14px;
 }
 
@@ -250,8 +298,56 @@ onMounted(fetchEvents)
   margin-bottom: 14px;
 }
 
-.review-muted {
-  color: var(--sp-text-faint);
+.event-detail__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.event-detail__head h2 {
+  margin: 0 0 8px;
+  font-size: 19px;
+  color: var(--sp-text-strong);
+}
+
+.event-detail__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--sp-text-muted);
+}
+
+.event-detail__link {
+  text-decoration: none;
+}
+
+.event-detail__cover {
+  margin-top: 14px;
+  border-radius: var(--sp-radius);
+  overflow: hidden;
+  border: 1px solid var(--sp-border);
+  max-height: 280px;
+}
+
+.event-detail__cover img {
+  width: 100%;
+  max-height: 280px;
+  object-fit: cover;
+  display: block;
+}
+
+.event-detail__desc {
+  margin: 14px 0 0;
+  padding: 10px 14px;
+  border-left: 3px solid var(--sp-primary);
+  background: var(--sp-primary-softer);
+  border-radius: 0 var(--sp-radius-sm) var(--sp-radius-sm) 0;
+  font-size: 13px;
+  line-height: 1.75;
+  color: var(--sp-text);
 }
 
 .review-form {
@@ -265,11 +361,5 @@ onMounted(fetchEvents)
   border-radius: 6px;
   font-size: 12px;
   color: #8c6b2f;
-}
-
-@media (max-width: 768px) {
-  .review-page {
-    padding: var(--sp-gap) 16px var(--sp-gap-lg);
-  }
 }
 </style>

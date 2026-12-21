@@ -8,7 +8,9 @@ import {
   listReviewWorks,
   offlineWork,
   rejectWork,
+  republishWork,
 } from '@/api/work'
+import MarkdownRenderer from '@/components/MarkdownRenderer.vue'
 
 const loading = ref(false)
 const rows = ref([])
@@ -25,17 +27,35 @@ const statusOptions = [
   { value: 'PUBLISHED', label: '已发布' },
   { value: 'REJECTED', label: '已驳回' },
   { value: 'OFFLINE', label: '已下架' },
-  { value: '', label: '全部' },
+  { value: 'ALL', label: '全部状态' },
 ]
 
 const statusMeta = STATUS_META
 
-// 详情抽屉
-const drawerVisible = ref(false)
+const selectedId = ref(null)
 const detailLoading = ref(false)
 const current = ref(null)
 const comment = ref('')
 const acting = ref(false)
+
+async function selectRow(row) {
+  if (!row) {
+    selectedId.value = null
+    current.value = null
+    return
+  }
+  selectedId.value = row.id
+  detailLoading.value = true
+  current.value = null
+  comment.value = ''
+  try {
+    current.value = await getReviewWork(row.id)
+  } catch {
+    current.value = null
+  } finally {
+    detailLoading.value = false
+  }
+}
 
 async function fetchRows() {
   loading.value = true
@@ -47,25 +67,20 @@ async function fetchRows() {
     })
     rows.value = data.records || []
     total.value = data.total || 0
+    if (rows.value.length > 0) {
+      const keep = rows.value.find((r) => r.id === selectedId.value)
+      await selectRow(keep || rows.value[0])
+    } else {
+      selectedId.value = null
+      current.value = null
+    }
   } catch {
     rows.value = []
     total.value = 0
+    selectedId.value = null
+    current.value = null
   } finally {
     loading.value = false
-  }
-}
-
-async function openDetail(row) {
-  drawerVisible.value = true
-  detailLoading.value = true
-  current.value = null
-  comment.value = ''
-  try {
-    current.value = await getReviewWork(row.id)
-  } catch {
-    drawerVisible.value = false
-  } finally {
-    detailLoading.value = false
   }
 }
 
@@ -75,8 +90,7 @@ async function handleApprove() {
   try {
     await approveWork(current.value.id, comment.value.trim())
     ElMessage.success('已通过审核')
-    drawerVisible.value = false
-    fetchRows()
+    await fetchRows()
   } catch {
     // 错误已提示
   } finally {
@@ -94,8 +108,7 @@ async function handleReject() {
   try {
     await rejectWork(current.value.id, comment.value.trim())
     ElMessage.success('已驳回')
-    drawerVisible.value = false
-    fetchRows()
+    await fetchRows()
   } catch {
     // 错误已提示
   } finally {
@@ -109,8 +122,21 @@ async function handleOffline() {
   try {
     await offlineWork(current.value.id, comment.value.trim())
     ElMessage.success('已下架')
-    drawerVisible.value = false
-    fetchRows()
+    await fetchRows()
+  } catch {
+    // 错误已提示
+  } finally {
+    acting.value = false
+  }
+}
+
+async function handleRepublish() {
+  if (!current.value) return
+  acting.value = true
+  try {
+    await republishWork(current.value.id, comment.value.trim())
+    ElMessage.success('作品已重新上架')
+    await fetchRows()
   } catch {
     // 错误已提示
   } finally {
@@ -133,61 +159,73 @@ onMounted(fetchRows)
         <h1>作品审核</h1>
         <p>
           审核通过后作品才会出现在前台。驳回必须填写意见，作者会在「创作者中心」看到并据此修改。
-          只有<strong>待审核</strong>状态的作品可以处理。
+          只有<strong>待审核</strong>状态的作品可以通过或驳回；已发布作品支持直接下架，已下架作品支持重新上架。
         </p>
       </div>
       <el-tag effect="plain" type="warning">评审工作台</el-tag>
     </header>
 
     <div class="review-toolbar">
-      <el-select v-model="filters.status" style="width: 150px" @change="handleFilterChange">
+      <el-select v-model="filters.status" placeholder="全部状态" style="width: 150px" @change="handleFilterChange">
         <el-option v-for="opt in statusOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
       </el-select>
       <span class="review-toolbar__hint">共 {{ total }} 件</span>
-      <el-button size="small" @click="fetchRows">刷新</el-button>
+      <el-button size="small" :loading="loading" @click="fetchRows">刷新</el-button>
     </div>
 
-    <el-table v-loading="loading" :data="rows" border stripe style="width: 100%">
-      <el-table-column prop="id" label="ID" width="64" />
-      <el-table-column prop="title" label="作品标题" min-width="220" show-overflow-tooltip />
-      <el-table-column prop="creatorName" label="创作者" width="120" />
-      <el-table-column prop="categoryName" label="分类" width="110">
-        <template #default="{ row }">{{ row.categoryName || '未分类' }}</template>
-      </el-table-column>
-      <el-table-column label="所属学科" width="110">
-        <template #default="{ row }">{{ row.knowledgeCategoryName || '未关联' }}</template>
-      </el-table-column>
-      <el-table-column label="状态" width="100">
-        <template #default="{ row }">
-          <el-tag size="small" :type="statusMeta[row.status]?.type || 'info'">
-            {{ statusMeta[row.status]?.text || row.status }}
-          </el-tag>
-        </template>
-      </el-table-column>
-      <el-table-column label="提交时间" width="170">
-        <template #default="{ row }">{{ row.createdAt || '—' }}</template>
-      </el-table-column>
-      <el-table-column label="操作" width="110" fixed="right">
-        <template #default="{ row }">
-          <el-button link type="primary" @click="openDetail(row)">处理</el-button>
-        </template>
-      </el-table-column>
-    </el-table>
+    <div class="rw-body">
+      <!-- 左侧作品队列 -->
+      <aside class="rw-list" v-loading="loading">
+        <el-empty
+          v-if="!loading && rows.length === 0"
+          description="当前筛选下没有作品"
+          :image-size="68"
+        />
 
-    <div class="review-pagination">
-      <el-pagination
-        :current-page="filters.page"
-        :page-size="filters.size"
-        :total="total"
-        layout="total, prev, pager, next"
-        background
-        @current-change="(p) => { filters.page = p; fetchRows() }"
-      />
-    </div>
+        <button
+          v-for="row in rows"
+          :key="row.id"
+          type="button"
+          class="rw-item"
+          :class="{ 'rw-item--active': selectedId === row.id }"
+          @click="selectRow(row)"
+        >
+          <div class="rw-item__top">
+            <el-tag size="small" effect="plain">{{ row.categoryName || '未分类' }}</el-tag>
+            <el-tag size="small" :type="statusMeta[row.status]?.type || 'info'">
+              {{ statusMeta[row.status]?.text || row.status }}
+            </el-tag>
+          </div>
+          <h3 class="rw-item__title">{{ row.title }}</h3>
+          <div class="rw-item__meta">
+            <span>{{ row.creatorName }} · {{ row.knowledgeCategoryName || '未关联学科' }}</span>
+            <span>{{ (row.createdAt || '').slice(0, 16) }}</span>
+          </div>
+        </button>
 
-    <el-dialog v-model="drawerVisible" title="作品审核" width="720px" top="6vh" class="review-dialog" destroy-on-close>
-      <div v-loading="detailLoading">
-        <template v-if="current">
+        <div v-if="total > filters.size" class="review-pagination">
+          <el-pagination
+            :current-page="filters.page"
+            :page-size="filters.size"
+            :total="total"
+            layout="prev, pager, next"
+            small
+            background
+            @current-change="(p) => { filters.page = p; fetchRows() }"
+          />
+        </div>
+      </aside>
+
+      <!-- 右侧固定审阅详情与操作面板 -->
+      <section class="rw-detail" v-loading="detailLoading">
+        <el-empty
+          v-if="!detailLoading && !current"
+          description="在左侧选择一件作品进行审阅"
+          :image-size="80"
+          class="rw-detail__empty"
+        />
+
+        <template v-else-if="current">
           <h2 class="review-detail__title">{{ current.title }}</h2>
           <div class="review-detail__meta">
             <el-tag size="small" :type="statusMeta[current.status]?.type || 'info'">
@@ -195,6 +233,7 @@ onMounted(fetchRows)
             </el-tag>
             <span>创作者：{{ current.creatorName }}</span>
             <span>分类：{{ current.categoryName || '未分类' }}</span>
+            <span>所属学科：{{ current.knowledgeCategoryName || '未关联' }}</span>
           </div>
 
           <p v-if="current.description" class="review-detail__desc">{{ current.description }}</p>
@@ -204,8 +243,10 @@ onMounted(fetchRows)
           </div>
 
           <section class="review-detail__section">
-            <h3>作品内容</h3>
-            <p class="review-detail__content">{{ current.content }}</p>
+            <h3>作品正文</h3>
+            <div class="review-detail__content">
+              <MarkdownRenderer :content="current.content || ''" />
+            </div>
           </section>
 
           <section class="review-detail__section">
@@ -213,7 +254,7 @@ onMounted(fetchRows)
             <el-empty
               v-if="!current.articles?.length"
               description="该作品未归属学科，或该学科下还没有已发布文章"
-              :image-size="60"
+              :image-size="56"
             />
             <ul v-else class="review-detail__articles">
               <li v-for="article in current.articles" :key="article.id">
@@ -233,22 +274,20 @@ onMounted(fetchRows)
               :rows="3"
               maxlength="1000"
               show-word-limit
-              placeholder="通过可不填；驳回必须填写具体原因，作者会看到"
+              placeholder="通过或重新上架可不填；驳回必须填写具体原因，作者会看到"
             />
             <p v-if="current.reviewComment" class="review-detail__history">
               上一条审核意见：{{ current.reviewComment }}
             </p>
           </section>
-        </template>
-      </div>
 
-      <template #footer>
-        <div class="review-drawer-footer">
-          <el-button @click="drawerVisible = false">关闭</el-button>
-          <template v-if="current">
+          <div
+            v-if="current.status === 'PENDING' || current.status === 'PUBLISHED' || current.status === 'OFFLINE'"
+            class="rw-detail__actions"
+          >
             <template v-if="current.status === 'PENDING'">
               <el-button type="danger" plain :loading="acting" @click="handleReject">驳回</el-button>
-              <el-button type="success" :loading="acting" @click="handleApprove">通过</el-button>
+              <el-button type="success" :loading="acting" @click="handleApprove">通过审核</el-button>
             </template>
             <el-button
               v-else-if="current.status === 'PUBLISHED'"
@@ -256,12 +295,20 @@ onMounted(fetchRows)
               :loading="acting"
               @click="handleOffline"
             >
-              下架
+              下架作品
             </el-button>
-          </template>
-        </div>
-      </template>
-    </el-dialog>
+            <el-button
+              v-else-if="current.status === 'OFFLINE'"
+              type="success"
+              :loading="acting"
+              @click="handleRepublish"
+            >
+              重新上架
+            </el-button>
+          </div>
+        </template>
+      </section>
+    </div>
   </div>
 </template>
 
@@ -269,7 +316,7 @@ onMounted(fetchRows)
 .review-page {
   max-width: var(--sp-container-wide);
   margin: 0 auto;
-  padding: var(--sp-gap-lg) 20px var(--sp-gap-xl);
+  padding: 4px 0 var(--sp-gap-lg);
 }
 
 .review-head {
@@ -277,7 +324,7 @@ onMounted(fetchRows)
   align-items: flex-start;
   justify-content: space-between;
   gap: 20px;
-  margin-bottom: 18px;
+  margin-bottom: 16px;
 }
 
 .review-head h1 {
@@ -288,7 +335,7 @@ onMounted(fetchRows)
 
 .review-head p {
   margin: 0;
-  max-width: 680px;
+  max-width: 720px;
   font-size: 12px;
   line-height: 1.8;
   color: var(--sp-text-muted);
@@ -296,8 +343,9 @@ onMounted(fetchRows)
 
 .review-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 12px;
   margin-bottom: 14px;
 }
 
@@ -308,14 +356,14 @@ onMounted(fetchRows)
 
 .review-pagination {
   display: flex;
-  justify-content: flex-end;
-  margin-top: 16px;
+  justify-content: center;
+  margin-top: 8px;
 }
 
 .review-detail__title {
   margin: 0 0 10px;
   font-size: 20px;
-  line-height: 1.5;
+  line-height: 1.45;
   color: var(--sp-text-strong);
 }
 
@@ -323,59 +371,74 @@ onMounted(fetchRows)
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
   font-size: 12px;
   color: var(--sp-text-muted);
 }
 
 .review-detail__desc {
-  margin: 14px 0 0;
+  margin: 12px 0 0;
   padding: 10px 14px;
-  background: var(--sp-primary-soft);
   border-left: 3px solid var(--sp-primary);
-  border-radius: 0 8px 8px 0;
+  background: var(--sp-primary-softer);
+  border-radius: 0 var(--sp-radius-sm) var(--sp-radius-sm) 0;
   font-size: 13px;
-  line-height: 1.8;
+  line-height: 1.7;
   color: var(--sp-text);
 }
 
 .review-detail__cover {
-  margin-top: 16px;
-  border-radius: 10px;
+  margin-top: 14px;
+  border-radius: var(--sp-radius);
   overflow: hidden;
   border: 1px solid var(--sp-border);
+  max-height: 320px;
 }
 
 .review-detail__cover img {
   width: 100%;
+  max-height: 320px;
+  object-fit: cover;
   display: block;
 }
 
 .review-detail__section {
-  margin-top: 22px;
+  margin-top: 16px;
 }
 
 .review-detail__section h3 {
-  margin: 0 0 10px;
-  font-size: 14px;
+  margin: 0 0 8px;
+  font-size: 13.5px;
   color: var(--sp-text-strong);
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--sp-border);
 }
 
 .review-detail__content {
-  margin: 0;
-  font-size: 14px;
-  line-height: 1.9;
-  color: var(--sp-text);
-  white-space: pre-wrap;
+  padding: 12px 14px;
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius-sm);
+  background: #fcfdff;
+  max-height: 340px;
+  overflow-y: auto;
 }
 
 .review-detail__articles {
+  list-style: none;
   margin: 0;
-  padding-left: 18px;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.review-detail__articles li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: var(--sp-radius-sm);
+  background: var(--sp-bg);
   font-size: 13px;
-  line-height: 2;
 }
 
 .review-detail__articles a {
@@ -388,30 +451,13 @@ onMounted(fetchRows)
 }
 
 .review-detail__article-cat {
-  margin-left: 8px;
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--sp-text-faint);
 }
 
 .review-detail__history {
-  margin: 10px 0 0;
-  padding: 8px 12px;
-  background: #fff7e6;
-  border-radius: 6px;
+  margin: 8px 0 0;
   font-size: 12px;
-  line-height: 1.7;
-  color: #8c6b2f;
-}
-
-.review-drawer-footer {
-  display: flex;
-  justify-content: flex-end;
-  gap: 10px;
-}
-
-@media (max-width: 768px) {
-  .review-page {
-    padding: var(--sp-gap) 16px var(--sp-gap-lg);
-  }
+  color: var(--sp-text-muted);
 }
 </style>

@@ -25,11 +25,11 @@ const statusOptions = [
 const statusMeta = FEEDBACK_STATUS
 
 const typeLabels = {
-  WRONG_CONTENT: '内容错误',
   COPYRIGHT: '版权问题',
   SPAM: '垃圾信息',
   SUGGESTION: '改进建议',
   OTHER: '其他',
+  WRONG_CONTENT: '历史纠错反馈',
 }
 
 const targetLabels = {
@@ -114,7 +114,7 @@ onMounted(fetchRows)
     </header>
 
     <div class="admin-toolbar">
-      <el-select v-model="filters.status" style="width: 150px" @change="handleFilterChange">
+      <el-select v-model="filters.status" placeholder="全部状态" style="width: 150px" @change="handleFilterChange">
         <el-option v-for="opt in statusOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
       </el-select>
       <span class="admin-toolbar__hint">共 {{ total }} 条</span>
@@ -127,7 +127,7 @@ onMounted(fetchRows)
           <el-tag size="small" effect="plain">{{ typeLabels[row.feedbackType] || row.feedbackType }}</el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="目标" min-width="220" show-overflow-tooltip>
+      <el-table-column label="目标" min-width="240" show-overflow-tooltip>
         <template #default="{ row }">
           <span class="feedback-target">             {{ targetLabels[row.targetType] || row.targetType }}：             <el-link               v-if="row.linkType && row.linkId"               type="primary"               :underline="false"               @click="openTarget(row)"             >               {{ row.targetTitle }}             </el-link>             <template v-else>{{ row.targetTitle }}</template>           </span>
         </template>
@@ -141,7 +141,7 @@ onMounted(fetchRows)
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="提交时间" width="170">
+      <el-table-column label="提交时间" width="180">
         <template #default="{ row }">{{ row.createdAt }}</template>
       </el-table-column>
       <el-table-column label="操作" width="90" fixed="right">

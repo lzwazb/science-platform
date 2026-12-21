@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { listArticles } from '@/api/article'
 import { listCategories } from '@/api/category'
 import ContentCard from '@/components/content/ContentCard.vue'
+import { themeOf } from '@/constants/dict'
 
 const route = useRoute()
 const router = useRouter()
@@ -121,58 +122,66 @@ onMounted(() => {
 
 <template>
   <div class="kb-page">
-    <header class="kb-hero">
-      <h1>科普知识库</h1>
-      <p>经过核对的科普文章，按主题分类与专题组织；发现错误可以提交纠错建议。</p>
+    <header class="kb-header">
+      <div class="kb-header__text">
+        <h1>科普知识库</h1>
+        <p>经过核对的科普文章，按学科分类与专题系统组织；发现疏漏可随时提交纠错建议。</p>
+      </div>
 
       <div class="kb-search">
         <el-input
           v-model="searchInput"
-          placeholder="搜索标题或摘要，例如：DNA、碳中和"
+          placeholder="搜索标题、摘要或正文，例如：DNA、富兰克林"
           size="large"
           clearable
           @keyup.enter="applyFilters"
         >
           <template #append>
-            <el-button type="primary" @click="applyFilters">搜索</el-button>
+            <el-button type="primary" @click="applyFilters">检索</el-button>
           </template>
         </el-input>
       </div>
     </header>
 
     <section class="kb-filters">
-      <span class="kb-filters__label">分类</span>
-      <div class="kb-filters__tags">
-        <el-tag
-          :type="activeCategoryId === null ? 'primary' : 'info'"
-          :effect="activeCategoryId === null ? 'dark' : 'plain'"
-          class="kb-filters__tag"
+      <div class="kb-filters__tabs" role="tablist" aria-label="按学科筛选">
+        <button
+          type="button"
+          class="kb-chip"
+          :class="{ 'kb-chip--active': activeCategoryId === null }"
           @click="selectCategory(null)"
         >
-          全部
-        </el-tag>
-        <el-tag
+          全部学科
+        </button>
+        <button
           v-for="category in categories"
           :key="category.id"
-          :type="activeCategoryId === category.id ? 'primary' : 'info'"
-          :effect="activeCategoryId === category.id ? 'dark' : 'plain'"
-          class="kb-filters__tag"
+          type="button"
+          class="kb-chip"
+          :class="{ 'kb-chip--active': activeCategoryId === category.id }"
+          :style="{ '--cat': themeOf(category.name).color }"
           @click="selectCategory(category.id)"
         >
+          <span class="kb-chip__dot" aria-hidden="true" />
           {{ category.name }}
-        </el-tag>
+        </button>
       </div>
-    </section>
 
-    <section class="kb-result-bar">
-      <span>
-        共 <strong>{{ total }}</strong> 篇
-        <template v-if="keyword">· 关键词「{{ keyword }}」</template>
-        · {{ activeCategoryName }}
-      </span>
-      <el-button v-if="keyword || activeCategoryId" link type="primary" @click="resetFilters">
-        清空筛选
-      </el-button>
+      <div class="kb-result-bar">
+        <span>
+          共 <strong>{{ total }}</strong> 篇
+          <template v-if="keyword"> · 关键词「{{ keyword }}」</template>
+          · {{ activeCategoryName }}
+        </span>
+        <button
+          v-if="keyword || activeCategoryId"
+          type="button"
+          class="kb-reset-btn"
+          @click="resetFilters"
+        >
+          清空筛选
+        </button>
+      </div>
     </section>
 
     <div v-loading="loading">
@@ -223,74 +232,131 @@ onMounted(() => {
 .kb-page {
   max-width: var(--sp-container);
   margin: 0 auto;
-  padding: var(--sp-gap-lg) 20px var(--sp-gap-xl);
+  padding: 18px 24px 44px;
 }
 
-.kb-hero {
-  /* 原来 30/32 的内边距 + 26px 标题占了近 180px，而这里只有标题、说明和一个搜索框。
-     压到 22/26、标题 21px 之后约 120px，把高度让给下面的内容网格。 */
-  padding: 22px 26px;
-  border-radius: 14px;
-  border: 1px solid var(--sp-border);
-  background:
-    radial-gradient(circle at 88% 12%, var(--sp-primary-a12), transparent 42%),
-    linear-gradient(135deg, #f5f9ff 0%, #ffffff 70%);
+.kb-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  padding: 0 0 16px;
+  border-bottom: 1px solid var(--sp-border);
 }
 
-.kb-hero h1 {
-  margin: 0 0 6px;
-  font-size: 21px;
-  letter-spacing: -0.3px;
+.kb-header__text {
+  min-width: 0;
+}
+
+.kb-header h1 {
+  margin: 0 0 4px;
+  font-family: var(--sp-font-serif);
+  font-size: 22px;
+  letter-spacing: 0.2px;
   color: var(--sp-text-strong);
 }
 
-.kb-hero p {
-  margin: 0 0 18px;
+.kb-header p {
+  margin: 0;
   font-size: 13px;
-  line-height: 1.8;
+  line-height: 1.6;
   color: var(--sp-text-muted);
 }
 
 .kb-search {
-  max-width: 520px;
+  width: 100%;
+  max-width: 400px;
+  flex-shrink: 0;
 }
 
 .kb-filters {
   display: flex;
-  align-items: flex-start;
-  gap: 14px;
-  margin-top: 22px;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 16px;
+  margin: 14px 0 18px;
 }
 
-.kb-filters__label {
-  flex-shrink: 0;
-  padding-top: 4px;
-  font-size: 13px;
-  color: var(--sp-text-muted);
-}
-
-.kb-filters__tags {
+.kb-filters__tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.kb-filters__tag {
+.kb-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 13px;
+  border: 1px solid var(--sp-border-strong);
+  border-radius: var(--sp-radius-sm);
+  background: var(--sp-surface);
+  font-size: 13px;
+  color: var(--sp-text);
   cursor: pointer;
-  transition: transform 0.15s ease;
+  transition: all var(--sp-transition);
 }
 
-.kb-filters__tag:hover {
-  transform: translateY(-1px);
+.kb-chip:hover {
+  border-color: var(--sp-primary);
+  color: var(--sp-primary-dark);
+}
+
+.kb-chip__dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--cat, var(--sp-primary));
+}
+
+.kb-chip--active {
+  background: var(--sp-text-strong);
+  border-color: var(--sp-text-strong);
+  color: #faf8f4;
+  font-weight: 500;
+}
+
+.kb-chip--active:hover {
+  background: var(--sp-primary);
+  border-color: var(--sp-primary);
+  color: #fff;
 }
 
 .kb-result-bar {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-  margin: 20px 0 14px;
-  font-size: 13px;
+  gap: 12px;
+  font-size: 12.5px;
   color: var(--sp-text-muted);
+}
+
+.kb-result-bar strong {
+  color: var(--sp-text-strong);
+  font-family: var(--sp-font-mono);
+}
+
+.kb-reset-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--sp-primary-dark);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+@media (max-width: 860px) {
+  .kb-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .kb-search {
+    max-width: 100%;
+  }
 }
 
 .kb-alert {
@@ -299,25 +365,23 @@ onMounted(() => {
 
 .kb-grid {
   display: grid;
-  /* 四列：1440 下每张卡约 285px，一屏能看到 8 张卡的完整信息。
-     三列在 1440 下每张 400px，封面对 16:9 来说太大、信息密度偏低。 */
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 18px;
+  gap: 16px;
 }
 
-@media (max-width: 1280px) {
+@media (max-width: 1180px) {
   .kb-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 820px) {
   .kb-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 540px) {
   .kb-grid {
     grid-template-columns: minmax(0, 1fr);
   }

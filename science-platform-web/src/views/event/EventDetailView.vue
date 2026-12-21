@@ -1,8 +1,8 @@
 <script setup>
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import { getEventDetail, listEventSubmissions, submitWorkToEvent } from '@/api/event'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { getEventDetail, listEventSubmissions, submitWorkToEvent, withdrawSubmission } from '@/api/event'
 import { listMyWorks } from '@/api/work'
 import { useUserStore } from '@/stores/user'
 import { SUBMISSION_STATUS, TIME_STATUS } from '@/constants/dict'
@@ -16,6 +16,8 @@ const userStore = useUserStore()
 const loading = ref(false)
 const loadError = ref('')
 const event = ref(null)
+const heroCoverBroken = ref(false)
+const brokenAwardIds = reactive({})
 /** 公开参赛作品列表（不含评审得分） */
 const submissions = ref([])
 
@@ -76,6 +78,8 @@ async function fetchDetail() {
   loading.value = true
   loadError.value = ''
   event.value = null
+  heroCoverBroken.value = false
+  Object.keys(brokenAwardIds).forEach((k) => delete brokenAwardIds[k])
   submissions.value = []
   try {
     event.value = await getEventDetail(eventId.value)
@@ -127,6 +131,25 @@ function goWork(workId) {
   router.push(`/works/${workId}`)
 }
 
+async function handleWithdrawSubmission(item) {
+  try {
+    await ElMessageBox.confirm(
+      `确定撤回作品《${item.workTitle}》在本活动的投稿吗？撤回后该投稿将不再进入评审。`,
+      '撤回投稿',
+      { confirmButtonText: '确认撤回', cancelButtonText: '取消', type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  try {
+    await withdrawSubmission(item.id)
+    ElMessage.success('投稿已撤回')
+    fetchDetail()
+  } catch {
+    // 错误已提示
+  }
+}
+
 /**
  * 底部投稿条只在滚过头部按钮之后出现：
  * 首屏已经有「提交作品参赛」，两条并存既重复又挡住正文。
@@ -167,7 +190,12 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
     <template v-else-if="event">
       <header class="event-hero">
         <div class="event-hero__cover">
-          <img v-if="event.coverUrl" :src="event.coverUrl" :alt="event.title" />
+          <img
+            v-if="event.coverUrl && !heroCoverBroken"
+            :src="event.coverUrl"
+            :alt="event.title"
+            @error="heroCoverBroken = true"
+          />
           <div v-else class="event-hero__cover-fallback">{{ event.title.charAt(0) }}</div>
           <div v-if="event.timeStatus === 'ENDED'" class="event-hero__mask">
             <span>已结束</span>
@@ -226,10 +254,11 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
           >
             <div class="award-card__cover">
               <img
-                v-if="award.workCover"
+                v-if="award.workCover && !brokenAwardIds[award.submissionId]"
                 :src="award.workCover"
                 :alt="award.workTitle"
                 loading="lazy"
+                @error="brokenAwardIds[award.submissionId] = true"
               />
               <div v-else class="award-card__cover-fallback">
                 {{ award.workTitle.charAt(0) }}
@@ -309,6 +338,15 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
               <span v-if="item.awardLevel" class="mine-item__award">
                 {{ awardLabels[item.awardLevel] || item.awardLevel }}
               </span>
+              <el-button
+                v-if="item.status === 'SUBMITTED'"
+                link
+                type="danger"
+                size="small"
+                @click="handleWithdrawSubmission(item)"
+              >
+                撤回投稿
+              </el-button>
             </div>
           </div>
         </div>
@@ -380,10 +418,11 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
 .event-hero {
   display: flex;
   gap: 24px;
-  padding: 24px;
+  padding: 22px 24px;
   border: 1px solid var(--sp-border);
-  border-radius: 16px;
-  background: #fff;
+  border-top: 3px solid var(--sp-primary);
+  border-radius: var(--sp-radius);
+  background: var(--sp-surface);
 }
 
 .event-hero__cover {
@@ -391,10 +430,10 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
   flex-shrink: 0;
   width: 240px;
   aspect-ratio: 16 / 9;
-  border-radius: 12px;
+  border-radius: var(--sp-radius-sm);
   overflow: hidden;
   border: 1px solid var(--sp-border);
-  background: var(--sp-primary-soft);
+  background: var(--sp-bg-warm);
 }
 
 .event-hero__cover img {
@@ -547,10 +586,10 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
   margin: 0;
   padding: 18px 22px 18px 40px;
   border: 1px solid var(--sp-border);
-  border-radius: 12px;
-  background: #fbfdff;
+  border-radius: var(--sp-radius);
+  background: #faf8f3;
   font-size: 13px;
-  line-height: 1.95;
+  line-height: 1.9;
   color: var(--sp-text);
 }
 
@@ -590,25 +629,25 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
 }
 
 .award-card {
-  border: 1px solid rgba(24, 44, 68, 0.06);
-  border-radius: 14px;
-  background: #fff;
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius);
+  background: var(--sp-surface);
   overflow: hidden;
   cursor: pointer;
-  box-shadow: 0 1px 2px rgba(24, 44, 68, 0.05);
-  transition: border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease;
+  box-shadow: var(--sp-shadow-sm);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
 
 .award-card:hover {
-  border-color: rgba(24, 44, 68, 0.1);
-  box-shadow: 0 14px 30px -8px rgba(24, 44, 68, 0.18);
-  transform: translateY(-3px);
+  border-color: var(--sp-border-strong);
+  box-shadow: var(--sp-shadow);
+  transform: translateY(-2px);
 }
 
 .award-card__cover {
   position: relative;
   aspect-ratio: 16 / 9;
-  background: var(--sp-primary-soft);
+  background: var(--sp-bg-warm);
   overflow: hidden;
 }
 
@@ -655,7 +694,7 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
 }
 
 .award-card--excellent .award-card__medal {
-  background: linear-gradient(135deg, #5b9bd8, #347fd1);
+  background: linear-gradient(135deg, var(--sp-primary-light), var(--sp-primary));
 }
 
 .award-card--first {
@@ -806,13 +845,13 @@ onBeforeUnmount(() => window.removeEventListener('scroll', onScroll))
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  margin-top: 30px;
+  margin-top: 28px;
   padding: 13px 18px;
-  border: 1px solid rgba(24, 44, 68, 0.1);
-  border-radius: 14px;
+  border: 1px solid var(--sp-border-strong);
+  border-radius: var(--sp-radius);
   background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 10px 28px -10px rgba(24, 44, 68, 0.28);
-  backdrop-filter: blur(6px);
+  box-shadow: var(--sp-shadow-lg);
+  backdrop-filter: blur(8px);
 }
 
 .bar-fade-enter-active,

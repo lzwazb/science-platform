@@ -1,7 +1,11 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { listAdminUsers, updateUserRoles, updateUserStatus } from '@/api/adminUser'
+import { listAdminUsers, resetUserPassword, updateUserRoles, updateUserStatus } from '@/api/adminUser'
+import { useUserStore } from '@/stores/user'
+
+const userStore = useUserStore()
+const isSelf = (row) => Boolean(row && userStore.profile?.id != null && row.id === userStore.profile.id)
 
 const loading = ref(false)
 const rows = ref([])
@@ -47,6 +51,41 @@ const roleForm = reactive({
   roleCodes: [],
   reason: '',
 })
+
+// ---------------- 重置密码 ----------------
+
+const resetVisible = ref(false)
+const resetSubmitting = ref(false)
+const resetTarget = ref(null)
+const resetPasswordInput = ref('')
+
+function openResetPassword(row) {
+  resetTarget.value = row
+  resetPasswordInput.value = ''
+  resetVisible.value = true
+}
+
+async function submitResetPassword() {
+  if (!resetTarget.value) return
+  const pwd = resetPasswordInput.value.trim()
+  if (pwd && (pwd.length < 6 || pwd.length > 32)) {
+    ElMessage.warning('新密码长度需在 6 到 32 个字符之间，或留空重置为 123456')
+    return
+  }
+
+  resetSubmitting.value = true
+  try {
+    await resetUserPassword(resetTarget.value.id, pwd ? { newPassword: pwd } : {})
+    ElMessage.success(
+      pwd ? `已将账号「${resetTarget.value.username}」的密码重置为指定新密码` : `已将账号「${resetTarget.value.username}」的密码重置为默认密码 123456`,
+    )
+    resetVisible.value = false
+  } catch {
+    // 错误已提示
+  } finally {
+    resetSubmitting.value = false
+  }
+}
 
 async function fetchRows() {
   loading.value = true
@@ -165,10 +204,10 @@ onMounted(fetchRows)
         style="width: 200px"
         @keyup.enter="handleFilterChange"
       />
-      <el-select v-model="filters.roleCode" style="width: 140px" @change="handleFilterChange">
+      <el-select v-model="filters.roleCode" placeholder="全部角色" style="width: 140px" @change="handleFilterChange">
         <el-option v-for="opt in roleOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
       </el-select>
-      <el-select v-model="filters.status" style="width: 130px" @change="handleFilterChange">
+      <el-select v-model="filters.status" placeholder="全部状态" style="width: 130px" @change="handleFilterChange">
         <el-option v-for="opt in statusOptions" :key="opt.value" :label="opt.label" :value="opt.value" />
       </el-select>
       <el-button @click="handleFilterChange">查询</el-button>
@@ -203,12 +242,15 @@ onMounted(fetchRows)
       <el-table-column label="注册时间" width="170">
         <template #default="{ row }">{{ row.createdAt }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="170" fixed="right">
+      <el-table-column label="操作" width="230" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openRoles(row)">分配角色</el-button>
+          <el-button link type="warning" @click="openResetPassword(row)">重置密码</el-button>
           <el-button
             link
             :type="row.status === 'ACTIVE' ? 'danger' : 'success'"
+            :disabled="isSelf(row)"
+            :title="isSelf(row) ? '不能禁用当前登录账号' : ''"
             @click="toggleStatus(row)"
           >
             {{ row.status === 'ACTIVE' ? '禁用' : '启用' }}
@@ -245,7 +287,7 @@ onMounted(fetchRows)
               <el-checkbox value="CREATOR">创作者</el-checkbox>
               <el-checkbox value="REVIEWER">评审员</el-checkbox>
               <el-checkbox value="ADMIN">管理员</el-checkbox>
-              <el-checkbox value="SUPER_ADMIN">超级管理员</el-checkbox>
+              <el-checkbox value="SUPER_ADMIN" :disabled="isSelf(currentUser)">超级管理员</el-checkbox>
             </el-checkbox-group>
           </el-form-item>
           <el-form-item label="调整原因">
@@ -268,6 +310,36 @@ onMounted(fetchRows)
       <template #footer>
         <el-button @click="roleVisible = false">取消</el-button>
         <el-button type="primary" :loading="roleSubmitting" @click="submitRoles">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <el-dialog v-model="resetVisible" title="重置用户密码" width="480px" destroy-on-close>
+      <template v-if="resetTarget">
+        <el-descriptions :column="1" border size="small">
+          <el-descriptions-item label="目标账号">{{ resetTarget.username }}</el-descriptions-item>
+          <el-descriptions-item label="昵称">{{ resetTarget.nickname }}</el-descriptions-item>
+        </el-descriptions>
+
+        <el-form label-width="80px" class="role-form">
+          <el-form-item label="新密码">
+            <el-input
+              v-model="resetPasswordInput"
+              type="password"
+              show-password
+              maxlength="32"
+              placeholder="6–32 位；留空则重置为默认密码 123456"
+            />
+          </el-form-item>
+        </el-form>
+
+        <p class="role-note">重置密码操作会写入操作审计日志，请及时通知对应用户修改密码。</p>
+      </template>
+
+      <template #footer>
+        <el-button @click="resetVisible = false">取消</el-button>
+        <el-button type="warning" :loading="resetSubmitting" @click="submitResetPassword">
+          确认重置
+        </el-button>
       </template>
     </el-dialog>
   </div>

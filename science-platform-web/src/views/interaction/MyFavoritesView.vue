@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { listMyFavorites } from '@/api/interaction'
 
@@ -8,6 +8,7 @@ const router = useRouter()
 const loading = ref(false)
 const loadError = ref('')
 const items = ref([])
+const brokenKeys = reactive({})
 const total = ref(0)
 const page = ref(1)
 const size = ref(12)
@@ -15,6 +16,7 @@ const size = ref(12)
 async function fetchFavorites() {
   loading.value = true
   loadError.value = ''
+  Object.keys(brokenKeys).forEach((k) => delete brokenKeys[k])
   try {
     const data = await listMyFavorites({ page: page.value, size: size.value })
     items.value = data.records || []
@@ -81,7 +83,13 @@ onMounted(fetchFavorites)
           @click="open(item)"
         >
           <div class="favorite-card__cover">
-            <img v-if="item.coverUrl" :src="item.coverUrl" :alt="item.title" loading="lazy" />
+            <img
+              v-if="item.coverUrl && !brokenKeys[`${item.targetType}-${item.targetId}`]"
+              :src="item.coverUrl"
+              :alt="item.title"
+              loading="lazy"
+              @error="brokenKeys[`${item.targetType}-${item.targetId}`] = true"
+            />
             <div v-else class="favorite-card__cover-fallback">{{ item.title.charAt(0) }}</div>
           </div>
           <div class="favorite-card__body">

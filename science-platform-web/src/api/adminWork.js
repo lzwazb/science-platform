@@ -20,3 +20,10 @@ export function getAdminWork(id) {
 export function offlineWork(id, comment) {
   return request.post(`/admin/works/${id}/offline`, { comment })
 }
+
+/**
+ * 重新上架已下架作品。
+ */
+export function republishAdminWork(id, comment) {
+  return request.post(`/admin/works/${id}/republish`, { comment })
+}

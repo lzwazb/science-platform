@@ -1,18 +1,30 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
 import { getWorkDetail, listWorks } from '@/api/work'
+import { useUserStore } from '@/stores/user'
 import InteractionBar from '@/components/InteractionBar.vue'
 import CommentSection from '@/components/CommentSection.vue'
+import FeedbackDialog from '@/components/FeedbackDialog.vue'
+import MarkdownRenderer from '@/components/MarkdownRenderer.vue'
 import ContentCard from '@/components/content/ContentCard.vue'
 import { themeOf } from '@/constants/dict'
 
 const route = useRoute()
 const router = useRouter()
+const userStore = useUserStore()
 
 const loading = ref(false)
 const loadError = ref('')
 const work = ref(null)
+const coverBroken = ref(false)
+const interactionBarRef = ref(null)
+const commentCount = ref(null)
+
+function handleCommentsChanged() {
+  interactionBarRef.value?.fetchStatus()
+}
 /** 同一作者的其它作品，最多取 3 件做入口 */
 const otherWorks = ref([])
 
@@ -65,6 +77,7 @@ async function fetchDetail() {
   loading.value = true
   loadError.value = ''
   work.value = null
+  coverBroken.value = false
   otherWorks.value = []
   try {
     const detail = await getWorkDetail(workId.value)
@@ -75,6 +88,17 @@ async function fetchDetail() {
   } finally {
     loading.value = false
   }
+}
+
+const feedbackVisible = ref(false)
+
+function openFeedback() {
+  if (!userStore.isLoggedIn) {
+    ElMessage.warning('请先登录后再提交内容反馈')
+    router.push({ path: '/login', query: { redirect: route.fullPath } })
+    return
+  }
+  feedbackVisible.value = true
 }
 
 watch(workId, fetchDetail)
@@ -121,12 +145,12 @@ onMounted(fetchDetail)
           <p v-if="work.description" class="work-head__desc">{{ work.description }}</p>
         </header>
 
-        <div v-if="work.coverUrl" class="work-cover">
-          <img :src="work.coverUrl" :alt="work.title" />
+        <div v-if="work.coverUrl && !coverBroken" class="work-cover">
+          <img :src="work.coverUrl" :alt="work.title" @error="coverBroken = true" />
         </div>
 
         <section class="work-body">
-          <p v-for="(para, index) in paragraphs" :key="index">{{ para }}</p>
+          <MarkdownRenderer :content="work.content || ''" />
         </section>
 
         <footer class="work-foot">
@@ -153,11 +177,31 @@ onMounted(fetchDetail)
             </RouterLink>
           </div>
 
-          <InteractionBar target-type="WORK" :target-id="work.id" class="work-interaction" />
+          <div class="work-interaction">
+            <InteractionBar
+              ref="interactionBarRef"
+              target-type="WORK"
+              :target-id="work.id"
+              @comment-count-change="(n) => (commentCount = n)"
+            />
+            <el-button plain @click="openFeedback">内容反馈</el-button>
+          </div>
         </footer>
 
-        <CommentSection target-type="WORK" :target-id="work.id" />
+        <CommentSection
+          target-type="WORK"
+          :target-id="work.id"
+          :total-count="commentCount"
+          @changed="handleCommentsChanged"
+        />
       </article>
+
+      <FeedbackDialog
+        v-model="feedbackVisible"
+        target-type="WORK"
+        :target-id="work.id"
+        :target-title="work.title"
+      />
 
       <section class="work-related">
         <div class="work-related__head">
@@ -212,19 +256,18 @@ onMounted(fetchDetail)
 .work-shell {
   position: relative;
   overflow: hidden;
-  background: #fff;
+  background: var(--sp-surface);
   border: 1px solid var(--sp-border);
-  border-radius: 16px;
-  padding: 32px 36px 26px;
+  border-radius: var(--sp-radius);
+  padding: 36px 46px 30px;
 }
 
-/* 顶部学科色指示线，与文章详情同一手法：进门就知道这是哪一类内容 */
 .work-shell::before {
   content: '';
   position: absolute;
   inset: 0 0 auto;
   height: 3px;
-  background: linear-gradient(90deg, var(--cat), transparent 72%);
+  background: var(--cat, var(--sp-primary));
 }
 
 .work-head__meta {
@@ -232,27 +275,28 @@ onMounted(fetchDetail)
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+  font-family: var(--sp-font-mono);
   font-size: 12px;
   color: var(--sp-text-faint);
 }
 
-/* 学科是这页的主身份，做成可点的学科色标签；作品形态退为中性小字 */
 .work-head__cat {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
+  font-family: var(--sp-font-sans);
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.2px;
+  letter-spacing: 0.3px;
   color: var(--cat);
   text-decoration: none;
 }
 
 .work-head__cat::before {
   content: '';
-  width: 3px;
-  height: 12px;
-  border-radius: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
   background: var(--cat);
 }
 
@@ -264,34 +308,35 @@ onMounted(fetchDetail)
 .work-head__form {
   padding: 1px 8px;
   border: 1px solid var(--sp-border);
-  border-radius: 10px;
+  border-radius: 3px;
+  font-family: var(--sp-font-sans);
   font-size: 11.5px;
   color: var(--sp-text-muted);
-  background: #fafcff;
+  background: var(--sp-bg);
 }
 
 .work-head__title {
-  margin: 14px 0 12px;
-  font-size: 27px;
-  line-height: 1.45;
-  letter-spacing: 0.3px;
+  margin: 14px 0 14px;
+  font-size: 30px;
+  line-height: 1.38;
+  letter-spacing: 0.2px;
   color: var(--sp-text-strong);
 }
 
 .work-head__desc {
   margin: 0 0 8px;
-  padding: 12px 16px;
-  border-left: 3px solid var(--cat);
-  background: var(--sp-primary-soft);
-  border-radius: 0 8px 8px 0;
-  font-size: 13px;
-  line-height: 1.8;
+  padding: 13px 18px;
+  border-left: 3px solid var(--sp-accent);
+  background: #faf8f3;
+  border-radius: 0 var(--sp-radius-sm) var(--sp-radius-sm) 0;
+  font-size: 14px;
+  line-height: 1.85;
   color: var(--sp-text);
 }
 
 .work-cover {
-  margin: 22px 0 4px;
-  border-radius: 12px;
+  margin: 24px 0 6px;
+  border-radius: var(--sp-radius-sm);
   overflow: hidden;
   border: 1px solid var(--sp-border);
 }
@@ -358,16 +403,18 @@ onMounted(fetchDetail)
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
-  padding: 3px 11px;
-  border-radius: 12px;
-  background: var(--sp-primary-soft);
+  padding: 3px 10px;
+  border-radius: var(--sp-radius-sm);
+  border: 1px solid var(--sp-border);
+  background: var(--sp-bg);
   font-size: 12px;
   color: var(--sp-primary-dark);
   text-decoration: none;
 }
 
 .work-author__more-item:hover {
-  background: var(--sp-primary-a22);
+  border-color: var(--sp-primary);
+  background: var(--sp-primary-soft);
 }
 
 .work-author__more-all {
@@ -383,6 +430,11 @@ onMounted(fetchDetail)
 
 .work-interaction {
   margin-top: 16px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
 }
 
 .work-related {

@@ -1,14 +1,15 @@
 <script setup>
 import { computed, onMounted, reactive, ref } from 'vue'
-import { ElMessage } from 'element-plus'
-import { updateMyProfile } from '@/api/user'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { changeMyPassword, updateMyProfile } from '@/api/user'
 import { getMyOverview } from '@/api/notification'
-import { listMySubmissions } from '@/api/event'
+import { listMySubmissions, withdrawSubmission } from '@/api/event'
 import { listMyFeedback } from '@/api/interaction'
 import { listMyWorks } from '@/api/work'
 import { useUserStore } from '@/stores/user'
 import { STATUS_META } from '@/constants/dict'
 import EmptyGuide from '@/components/content/EmptyGuide.vue'
+import ImageUploader from '@/components/ImageUploader.vue'
 
 const userStore = useUserStore()
 
@@ -81,6 +82,9 @@ async function fetchOverview() {
 const tabLoading = ref(false)
 const submissions = ref([])
 const feedbacks = ref([])
+const feedbackPage = ref(1)
+const feedbackSize = ref(10)
+const feedbackTotal = ref(0)
 const works = ref([])
 const loaded = reactive({ submission: false, feedback: false, work: false })
 
@@ -90,11 +94,11 @@ const typeLabels = {
   SUPPLEMENT: '补充',
   CORRECTION: '纠错',
   MODIFICATION: '修改建议',
-  WRONG_CONTENT: '内容错误',
   COPYRIGHT: '版权问题',
   SPAM: '垃圾信息',
   SUGGESTION: '改进建议',
   OTHER: '其他',
+  WRONG_CONTENT: '历史纠错反馈',
 }
 
 const awardLabels = { FIRST: '一等奖', SECOND: '二等奖', THIRD: '三等奖', EXCELLENT: '优秀奖' }
@@ -105,15 +109,50 @@ function openTarget(row) {
   window.open(path, '_blank', 'noopener')
 }
 
+async function fetchFeedbacks() {
+  tabLoading.value = true
+  try {
+    const data = await listMyFeedback({ page: feedbackPage.value, size: feedbackSize.value })
+    feedbacks.value = data.records || []
+    feedbackTotal.value = data.total || 0
+    loaded.feedback = true
+  } catch {
+    // 错误已提示
+  } finally {
+    tabLoading.value = false
+  }
+}
+
+async function handleWithdrawSubmission(row) {
+  try {
+    await ElMessageBox.confirm(
+      `确定撤回「${row.eventTitle}」中作品《${row.workTitle}》的投稿吗？撤回后该投稿将不再进入评审。`,
+      '撤回投稿',
+      { confirmButtonText: '确认撤回', cancelButtonText: '取消', type: 'warning' },
+    )
+  } catch {
+    return
+  }
+  try {
+    await withdrawSubmission(row.id)
+    ElMessage.success('投稿已撤回')
+    loaded.submission = false
+    await Promise.all([loadTab('submission'), fetchOverview()])
+  } catch {
+    // 错误已提示
+  }
+}
+
 async function loadTab(tab) {
   if (loaded[tab]) return
+  if (tab === 'feedback') {
+    await fetchFeedbacks()
+    return
+  }
   tabLoading.value = true
   try {
     if (tab === 'submission') {
       submissions.value = (await listMySubmissions()) || []
-    } else if (tab === 'feedback') {
-      const data = await listMyFeedback({ page: 1, size: 20 })
-      feedbacks.value = data.records || []
     } else if (tab === 'work') {
       const data = await listMyWorks({ page: 1, size: 20 })
       works.value = data.records || []
@@ -127,7 +166,7 @@ async function loadTab(tab) {
 }
 
 function handleTabChange(tab) {
-  if (tab !== 'profile') {
+  if (tab !== 'profile' && tab !== 'password') {
     loadTab(tab)
   }
 }
@@ -175,6 +214,66 @@ async function handleSave() {
     // 错误已提示
   } finally {
     saving.value = false
+  }
+}
+
+// ---------------- 修改密码 ----------------
+
+const pwdFormRef = ref(null)
+const pwdSaving = ref(false)
+const pwdForm = reactive({
+  oldPassword: '',
+  newPassword: '',
+  confirmPassword: '',
+})
+
+const pwdRules = {
+  oldPassword: [{ required: true, message: '请输入原密码', trigger: 'blur' }],
+  newPassword: [
+    { required: true, message: '请输入新密码', trigger: 'blur' },
+    { min: 6, max: 32, message: '新密码长度需在 6 到 32 个字符之间', trigger: 'blur' },
+  ],
+  confirmPassword: [
+    {
+      required: true,
+      validator: (_rule, value, callback) => {
+        if (!value) {
+          callback(new Error('请再次输入新密码'))
+        } else if (value !== pwdForm.newPassword) {
+          callback(new Error('两次输入的新密码不一致'))
+        } else {
+          callback()
+        }
+      },
+      trigger: 'blur',
+    },
+  ],
+}
+
+function resetPwdForm() {
+  pwdForm.oldPassword = ''
+  pwdForm.newPassword = ''
+  pwdForm.confirmPassword = ''
+  pwdFormRef.value?.clearValidate()
+}
+
+async function handleChangePassword() {
+  if (!pwdFormRef.value) return
+  const valid = await pwdFormRef.value.validate().catch(() => false)
+  if (!valid) return
+
+  pwdSaving.value = true
+  try {
+    await changeMyPassword({
+      oldPassword: pwdForm.oldPassword,
+      newPassword: pwdForm.newPassword,
+    })
+    ElMessage.success('密码修改成功，请妥善保管新密码')
+    resetPwdForm()
+  } catch {
+    // 错误已提示
+  } finally {
+    pwdSaving.value = false
   }
 }
 
@@ -305,6 +404,20 @@ onMounted(async () => {
                 <span v-else class="muted">—</span>
               </template>
             </el-table-column>
+            <el-table-column label="操作" width="100" align="right">
+              <template #default="{ row }">
+                <el-button
+                  v-if="row.status === 'SUBMITTED'"
+                  link
+                  type="danger"
+                  size="small"
+                  @click="handleWithdrawSubmission(row)"
+                >
+                  撤回投稿
+                </el-button>
+                <span v-else class="muted">—</span>
+              </template>
+            </el-table-column>
           </el-table>
         </div>
       </el-tab-pane>
@@ -354,6 +467,17 @@ onMounted(async () => {
               </template>
             </el-table-column>
           </el-table>
+
+          <div v-if="feedbackTotal > feedbackSize" class="tab-pagination">
+            <el-pagination
+              :current-page="feedbackPage"
+              :page-size="feedbackSize"
+              :total="feedbackTotal"
+              layout="total, prev, pager, next"
+              background
+              @current-change="(p) => { feedbackPage = p; fetchFeedbacks() }"
+            />
+          </div>
         </div>
       </el-tab-pane>
 
@@ -372,8 +496,13 @@ onMounted(async () => {
           <el-form-item label="邮箱" prop="email">
             <el-input v-model="form.email" maxlength="100" placeholder="可选，用于接收通知" />
           </el-form-item>
-          <el-form-item label="头像地址" prop="avatar">
-            <el-input v-model="form.avatar" maxlength="255" placeholder="图片 URL，可留空" />
+          <el-form-item label="头像" prop="avatar">
+            <ImageUploader
+              v-model="form.avatar"
+              scene="avatar"
+              shape="avatar"
+              placeholder="点击上传头像或填写图片 URL，可留空"
+            />
           </el-form-item>
           <el-form-item label="个人简介" prop="bio">
             <el-input
@@ -393,6 +522,51 @@ onMounted(async () => {
 
         <p class="profile-note">用户名与角色不可自行修改；如需调整请联系平台管理员。</p>
       </el-tab-pane>
+
+      <!-- 修改密码 -->
+      <el-tab-pane label="修改密码" name="password">
+        <el-form
+          ref="pwdFormRef"
+          :model="pwdForm"
+          :rules="pwdRules"
+          label-width="96px"
+          class="profile-form"
+        >
+          <el-form-item label="原密码" prop="oldPassword">
+            <el-input
+              v-model="pwdForm.oldPassword"
+              type="password"
+              show-password
+              autocomplete="current-password"
+              placeholder="请输入当前密码"
+            />
+          </el-form-item>
+          <el-form-item label="新密码" prop="newPassword">
+            <el-input
+              v-model="pwdForm.newPassword"
+              type="password"
+              show-password
+              autocomplete="new-password"
+              placeholder="6–32 位字符"
+            />
+          </el-form-item>
+          <el-form-item label="确认新密码" prop="confirmPassword">
+            <el-input
+              v-model="pwdForm.confirmPassword"
+              type="password"
+              show-password
+              autocomplete="new-password"
+              placeholder="请再次输入新密码"
+            />
+          </el-form-item>
+          <el-form-item>
+            <el-button type="primary" :loading="pwdSaving" @click="handleChangePassword">
+              更新密码
+            </el-button>
+            <el-button @click="resetPwdForm">重置</el-button>
+          </el-form-item>
+        </el-form>
+      </el-tab-pane>
     </el-tabs>
   </div>
 </template>
@@ -404,14 +578,21 @@ onMounted(async () => {
   padding: var(--sp-gap-lg) 20px var(--sp-gap-xl);
 }
 
+.tab-pagination {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 14px;
+}
+
 /* ---------------- 顶部：身份 + 指标一行 ---------------- */
 
 .profile-head {
   padding: 20px 24px 16px;
   border: 1px solid var(--sp-border);
-  border-radius: 14px;
-  background: #fff;
-  margin-bottom: 14px;
+  border-top: 3px solid var(--sp-primary);
+  border-radius: var(--sp-radius);
+  background: var(--sp-surface);
+  margin-bottom: 16px;
 }
 
 .profile-head__identity {
@@ -491,11 +672,12 @@ onMounted(async () => {
 }
 
 .stat:hover {
-  background: #f7fafd;
+  background: #faf8f3;
 }
 
 .stat strong {
-  font-size: 20px;
+  font-family: var(--sp-font-display-num);
+  font-size: 21px;
   line-height: 1.2;
   color: var(--sp-text-strong);
   font-variant-numeric: tabular-nums;
@@ -538,12 +720,12 @@ onMounted(async () => {
 /* 三张表统一：浅表头、无竖线、行高一致，不再用 el-table 默认外观 */
 .profile-tabs :deep(.el-table) {
   --el-table-border-color: var(--sp-border);
-  --el-table-header-bg-color: #f7fafd;
+  --el-table-header-bg-color: #f1ede4;
   font-size: 13px;
 }
 
 .profile-tabs :deep(.el-table th.el-table__cell) {
-  background: #f7fafd;
+  background: #f1ede4;
   color: var(--sp-text-muted);
   font-weight: 600;
   font-size: 12px;
@@ -558,13 +740,12 @@ onMounted(async () => {
   line-height: 1.6;
 }
 
-/* 去掉表格底部那条多余的分割线 */
 .profile-tabs :deep(.el-table__inner-wrapper::before) {
   display: none;
 }
 
 .profile-tabs :deep(.el-table__row:hover > td.el-table__cell) {
-  background: #f7fafd;
+  background: #faf8f3;
 }
 
 .status-pill {

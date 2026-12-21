@@ -130,12 +130,25 @@ onMounted(() => {
   <div class="app-shell">
     <header class="app-header">
       <div class="app-header__inner">
-        <!-- 品牌 -->
+        <!-- 品牌：松石深青星轨实底徽标 + 清晰标题 -->
         <RouterLink to="/" class="brand">
-          <span class="brand__mark">科</span>
+          <span class="brand__mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none">
+              <circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.5" stroke-opacity="0.85" />
+              <ellipse
+                cx="12"
+                cy="12"
+                rx="9"
+                ry="3.8"
+                stroke="currentColor"
+                stroke-width="1.4"
+                transform="rotate(-28 12 12)"
+              />
+              <circle cx="12" cy="12" r="2.3" fill="#f0a868" />
+            </svg>
+          </span>
           <span class="brand__text">
             <strong :title="siteStore.name">{{ siteStore.name }}</strong>
-            <small>Knowledge Co-creation</small>
           </span>
         </RouterLink>
 
@@ -152,17 +165,22 @@ onMounted(() => {
           </RouterLink>
         </nav>
 
-        <!-- 右侧操作区 -->
+        <!-- 右侧操作区：统一现代图标与胶囊视觉语言 -->
         <div class="app-actions">
           <template v-if="userStore.isLoggedIn">
-            <!-- 工作台：管理员进后台布局，评审员进审核工作台，创作者/普通用户直接进创作者中心 -->
             <RouterLink
               v-if="workbenchPath"
               :to="workbenchPath"
               class="app-actions__workspace"
               :class="{ 'app-actions__workspace--active': route.path.startsWith(workbenchBase) }"
             >
-              工作台
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+                <rect x="2" y="2" width="5" height="5" rx="1.2" stroke="currentColor" stroke-width="1.4" />
+                <rect x="9" y="2" width="5" height="5" rx="1.2" stroke="currentColor" stroke-width="1.4" />
+                <rect x="2" y="9" width="5" height="5" rx="1.2" stroke="currentColor" stroke-width="1.4" />
+                <rect x="9" y="9" width="5" height="5" rx="1.2" stroke="currentColor" stroke-width="1.4" />
+              </svg>
+              <span>工作台</span>
             </RouterLink>
             <RouterLink
               v-else
@@ -170,23 +188,59 @@ onMounted(() => {
               class="app-actions__workspace"
               :class="{ 'app-actions__workspace--active': route.path.startsWith('/creator') }"
             >
-              创作者中心
+              <svg viewBox="0 0 16 16" width="14" height="14" fill="none" aria-hidden="true">
+                <path
+                  d="M11.3 2.4a1.4 1.4 0 0 1 2 2L5.6 12.1 2.5 13l.9-3.1 7.9-7.5Z"
+                  stroke="currentColor"
+                  stroke-width="1.4"
+                  stroke-linejoin="round"
+                />
+              </svg>
+              <span>创作者中心</span>
             </RouterLink>
 
-            <!-- 消息 -->
-            <RouterLink to="/notifications" class="app-actions__icon" title="消息">
-              <el-badge :value="unreadCount" :hidden="unreadCount === 0" :max="99">
-                <span class="app-actions__bell">消息</span>
-              </el-badge>
+            <!-- 消息铃铛图标按钮 -->
+            <RouterLink
+              to="/notifications"
+              class="app-actions__bell-btn"
+              :class="{ 'app-actions__bell-btn--active': route.path.startsWith('/notifications') }"
+              title="站内消息"
+              aria-label="站内消息"
+            >
+              <svg viewBox="0 0 18 18" width="17" height="17" fill="none" aria-hidden="true">
+                <path
+                  d="M9 2.5a4.5 4.5 0 0 0-4.5 4.5v2.4c0 .7-.3 1.4-.8 1.9l-.7.7h12l-.7-.7c-.5-.5-.8-1.2-.8-1.9V7A4.5 4.5 0 0 0 9 2.5Z"
+                  stroke="currentColor"
+                  stroke-width="1.45"
+                  stroke-linejoin="round"
+                />
+                <path
+                  d="M7.3 13.8a1.8 1.8 0 0 0 3.4 0"
+                  stroke="currentColor"
+                  stroke-width="1.45"
+                  stroke-linecap="round"
+                />
+              </svg>
+              <span v-if="unreadCount > 0" class="app-actions__dot">
+                {{ unreadCount > 99 ? '99+' : unreadCount }}
+              </span>
             </RouterLink>
 
-            <!-- 用户菜单 -->
+            <!-- 一体化用户胶囊菜单 -->
             <el-dropdown trigger="click" placement="bottom-end">
               <span class="app-user__trigger">
-                <el-avatar :size="30" :src="userStore.profile?.avatar || undefined">
+                <el-avatar
+                  :size="26"
+                  :src="userStore.profile?.avatar || undefined"
+                  class="app-user__avatar"
+                >
                   {{ userStore.profile?.nickname?.charAt(0) || '?' }}
                 </el-avatar>
                 <span class="app-user__name">{{ userStore.profile?.nickname }}</span>
+                <span v-if="primaryRoleLabel" class="app-user__role">{{ primaryRoleLabel }}</span>
+                <svg class="app-user__chevron" viewBox="0 0 12 12" width="11" height="11" fill="none" aria-hidden="true">
+                  <path d="M3 4.5 6 7.5l3-3" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
               </span>
               <template #dropdown>
                 <el-dropdown-menu>
@@ -237,7 +291,13 @@ onMounted(() => {
     </main>
 
     <footer class="app-footer">
-      <p>本科毕业设计 · 基于 Spring Boot + Vue 的{{ siteStore.name }}的设计与实现</p>
+      <p>
+        本科毕业设计 · 基于 Spring Boot + Vue 的{{ siteStore.name }}的设计与实现
+        <template v-if="siteStore.contact">
+          <span class="app-footer__sep">·</span>
+          <span>联系邮箱：{{ siteStore.contact }}</span>
+        </template>
+      </p>
     </footer>
 
     <!-- 移动端抽屉菜单：把桌面端的全部入口按分组列出来 -->
@@ -333,25 +393,27 @@ onMounted(() => {
   min-height: 100vh;
 }
 
-/* ---------- 顶栏 ---------- */
+/* ---------- 顶栏：纯净暖白玻璃 + 顶部松石细眉线 + 现代分段导航 ---------- */
 
 .app-header {
   position: sticky;
   top: 0;
   z-index: 20;
   background: rgba(255, 255, 255, 0.94);
-  backdrop-filter: blur(10px);
+  backdrop-filter: blur(16px);
+  border-top: 2.5px solid var(--sp-primary);
   border-bottom: 1px solid var(--sp-border);
+  box-shadow: 0 2px 10px rgba(25, 28, 30, 0.04);
 }
 
 .app-header__inner {
-  max-width: var(--sp-container);
+  width: 100%;
   margin: 0 auto;
-  padding: 0 20px;
+  padding: 0 36px;
   height: var(--sp-header-height);
   display: flex;
   align-items: center;
-  gap: var(--sp-gap-lg);
+  gap: 36px;
 }
 
 /* ---------- 品牌 ---------- */
@@ -366,58 +428,63 @@ onMounted(() => {
 }
 
 .brand__mark {
-  width: 34px;
-  height: 34px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, var(--sp-primary) 0%, var(--sp-primary-dark) 100%);
-  color: #fff;
-  font-size: 16px;
-  font-weight: 700;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  background: linear-gradient(145deg, var(--sp-primary) 0%, var(--sp-primary-dark) 100%);
+  color: #f7f4ee;
   display: grid;
   place-items: center;
   flex-shrink: 0;
+  box-shadow: 0 2px 6px rgba(20, 89, 92, 0.24);
+  transition: transform var(--sp-transition), box-shadow var(--sp-transition);
+}
+
+.brand:hover .brand__mark {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(20, 89, 92, 0.3);
 }
 
 .brand__text {
   display: flex;
   flex-direction: column;
-  line-height: 1.25;
+  line-height: 1.2;
 }
 
 .brand__text strong {
-  font-size: 15px;
+  font-family: var(--sp-font-serif);
+  font-size: 15.5px;
+  font-weight: 700;
   letter-spacing: 0.2px;
+  color: var(--sp-text-strong);
   white-space: nowrap;
-  /* 平台名称由后台维护，长度不可控：给一个上限并省略，
-     避免名称过长时把主导航挤出去 */
   display: block;
-  max-width: 260px;
+  max-width: 320px;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-.brand__text small {
-  font-size: 10px;
-  color: var(--sp-text-faint);
-  letter-spacing: 0.3px;
-}
-
-/* ---------- 主导航：单行、不换行 ---------- */
+/* ---------- 主导航：精致轻胶囊选中态，紧贴文字不悬空 ---------- */
 
 .app-nav {
   display: flex;
   align-items: center;
-  gap: 2px;
+  gap: 6px;
   flex: 1;
   min-width: 0;
   overflow: hidden;
 }
 
 .app-nav__item {
-  padding: 7px 13px;
-  border-radius: var(--sp-radius-sm);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 6px;
   font-size: 14px;
-  color: var(--sp-text);
+  font-weight: 500;
+  color: var(--sp-text-muted);
   text-decoration: none;
   white-space: nowrap;
   transition:
@@ -426,8 +493,8 @@ onMounted(() => {
 }
 
 .app-nav__item:hover {
-  background: var(--sp-primary-soft);
-  color: var(--sp-primary-dark);
+  background: var(--sp-bg);
+  color: var(--sp-text-strong);
 }
 
 .app-nav__item--active {
@@ -436,101 +503,159 @@ onMounted(() => {
   font-weight: 600;
 }
 
+.app-nav__item--active:hover {
+  background: var(--sp-primary-soft);
+  color: var(--sp-primary-dark);
+}
+
 /* ---------- 右侧操作区 ---------- */
 
 .app-actions {
   display: flex;
   align-items: center;
-  gap: var(--sp-gap-xs);
+  gap: 10px;
   flex-shrink: 0;
+  margin-left: auto;
 }
 
 .app-actions__workspace {
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 7px 13px;
-  border: 1px solid var(--sp-border);
-  border-radius: var(--sp-radius-sm);
-  background: #fff;
+  gap: 6px;
+  height: 34px;
+  padding: 0 12px;
+  border: 1px solid rgba(20, 89, 92, 0.2);
+  border-radius: 6px;
+  background: var(--sp-primary-softer);
   font-size: 13px;
-  color: var(--sp-text);
+  font-weight: 600;
+  color: var(--sp-primary-dark);
   cursor: pointer;
   text-decoration: none;
-  transition:
-    border-color var(--sp-transition),
-    color var(--sp-transition);
+  transition: all var(--sp-transition);
 }
 
 .app-actions__workspace:hover {
-  border-color: var(--sp-primary-light);
-  color: var(--sp-primary-dark);
+  background: var(--sp-primary-soft);
+  border-color: var(--sp-primary);
 }
 
 .app-actions__workspace--active {
+  background: var(--sp-primary);
   border-color: var(--sp-primary);
-  color: var(--sp-primary-dark);
-  background: #f3f8ff;
+  color: #fff;
 }
 
-.app-actions__caret {
-  width: 0;
-  height: 0;
-  border-left: 3.5px solid transparent;
-  border-right: 3.5px solid transparent;
-  border-top: 4px solid currentColor;
-  opacity: 0.6;
+.app-actions__workspace--active:hover {
+  background: var(--sp-primary-dark);
+  border-color: var(--sp-primary-dark);
+  color: #fff;
 }
 
-.app-actions__icon {
+.app-actions__bell-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  color: var(--sp-text-muted);
   text-decoration: none;
+  transition: all var(--sp-transition);
 }
 
-.app-actions__bell {
-  display: inline-block;
-  padding: 6px 10px;
-  border-radius: var(--sp-radius-sm);
-  font-size: 13px;
-  color: var(--sp-text);
-  transition: background var(--sp-transition);
-}
-
-.app-actions__bell:hover {
-  background: var(--sp-primary-soft);
+.app-actions__bell-btn:hover,
+.app-actions__bell-btn--active {
+  background: var(--sp-bg);
+  border-color: var(--sp-border);
   color: var(--sp-primary-dark);
+}
+
+.app-actions__dot {
+  position: absolute;
+  top: 2px;
+  right: 1px;
+  min-width: 15px;
+  height: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--sp-accent);
+  color: #fff;
+  font-family: var(--sp-font-mono);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 15px;
+  text-align: center;
+  box-shadow: 0 0 0 1.5px #fff;
 }
 
 .app-user__trigger {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   gap: 7px;
+  height: 34px;
   cursor: pointer;
   outline: none;
-  padding: 3px 6px 3px 3px;
-  border-radius: 20px;
-  transition: background var(--sp-transition);
+  padding: 0 10px 0 4px;
+  border-radius: 999px;
+  border: 1px solid var(--sp-border);
+  background: var(--sp-bg);
+  transition: all var(--sp-transition);
 }
 
 .app-user__trigger:hover {
-  background: var(--sp-primary-soft);
+  border-color: var(--sp-border-strong);
+  background: var(--sp-bg-warm);
+}
+
+.app-user__avatar {
+  background: linear-gradient(135deg, var(--sp-primary) 0%, #24787c 100%) !important;
+  color: #fff !important;
+  font-size: 12px !important;
+  font-weight: 600;
+  flex-shrink: 0;
 }
 
 .app-user__name {
   font-size: 13px;
+  font-weight: 600;
   color: var(--sp-text-strong);
-  max-width: 88px;
+  max-width: 84px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.app-user__role {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-border);
+  font-size: 10.5px;
+  font-weight: 500;
+  color: var(--sp-text-muted);
+  line-height: 1.4;
+}
+
+.app-user__chevron {
+  color: var(--sp-text-faint);
+  flex-shrink: 0;
+}
+
 .app-actions__link {
-  padding: 6px 14px;
-  border-radius: var(--sp-radius-sm);
+  display: inline-flex;
+  align-items: center;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 6px;
   font-size: 13px;
-  color: var(--sp-text);
+  font-weight: 500;
+  color: var(--sp-text-strong);
   text-decoration: none;
   border: 1px solid var(--sp-border);
+  background: var(--sp-surface);
   transition: all var(--sp-transition);
 }
 
@@ -607,16 +732,20 @@ onMounted(() => {
 }
 
 .app-footer {
-  border-top: 1px solid var(--sp-border);
-  padding: 18px 20px 22px;
+  border-top: 1px solid var(--sp-border-strong);
+  padding: 28px 24px 32px;
   text-align: center;
   font-size: 12px;
-  color: var(--sp-text-faint);
-  background: #fff;
+  color: var(--sp-text-muted);
+  background: var(--sp-bg-warm);
 }
 
 .app-footer p {
   margin: 0;
+}
+
+.app-footer__sep {
+  margin: 0 6px;
 }
 
 /* ---------- 移动端抽屉 ---------- */
@@ -767,15 +896,15 @@ onMounted(() => {
 
 @media (max-width: 1024px) {
   .brand__text strong {
-    max-width: 180px;
+    max-width: 170px;
   }
 
   .app-nav__item {
-    padding: 7px 10px;
+    padding: 0 9px;
     font-size: 13px;
   }
 
-  .brand__text small {
+  .app-user__role {
     display: none;
   }
 }
@@ -785,10 +914,28 @@ onMounted(() => {
     display: none;
   }
 
+  .brand {
+    min-width: 0;
+    flex: 1;
+  }
+
+  .brand__text {
+    min-width: 0;
+  }
+
+  .brand__text strong {
+    max-width: 100%;
+  }
+
   .app-actions__workspace,
-  .app-actions__icon,
-  .app-user__name {
+  .app-user__name,
+  .app-user__role,
+  .app-user__chevron {
     display: none;
+  }
+
+  .app-user__trigger {
+    padding: 3px;
   }
 
   .app-actions__burger {
@@ -796,7 +943,7 @@ onMounted(() => {
   }
 
   .app-header__inner {
-    gap: var(--sp-gap);
+    gap: 12px;
     padding: 0 16px;
   }
 }

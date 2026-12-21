@@ -53,9 +53,9 @@ export function buildWorkspaceItems(roles, isLoggedIn) {
 
   if (hasAnyRole(roles, [ROLES.REVIEWER, ROLES.ADMIN, ROLES.SUPER_ADMIN])) {
     items.push(
-      { to: '/review/contributions', label: '知识贡献审核', group: '审核工作台' },
-      { to: '/review/works', label: '作品审核', group: '审核工作台' },
-      { to: '/review/events', label: '活动审核', group: '审核工作台' },
+      { to: '/workbench/reviews/contributions', label: '知识贡献审核', group: '审核工作台' },
+      { to: '/workbench/reviews/works', label: '作品审核', group: '审核工作台' },
+      { to: '/workbench/reviews/events', label: '活动审核', group: '审核工作台' },
     )
   }
 

@@ -106,6 +106,30 @@ export const useUserStore = defineStore('user', () => {
     clearSession()
   }
 
+  /**
+   * 从 localStorage 同步登录态（用于多标签页切换或他页登出/切换账号时保持一致）。
+   */
+  async function syncFromStorage() {
+    const stored = readStoredToken()
+    if (stored === token.value) {
+      if (stored && !profile.value && !loading.value) {
+        await fetchMe()
+      }
+      return { changed: false, loggedIn: Boolean(stored) }
+    }
+
+    if (!stored) {
+      token.value = ''
+      profile.value = null
+      return { changed: true, loggedIn: false }
+    }
+
+    token.value = stored
+    profile.value = null
+    await fetchMe(true)
+    return { changed: true, loggedIn: Boolean(token.value) }
+  }
+
   return {
     token,
     profile,
@@ -121,5 +145,6 @@ export const useUserStore = defineStore('user', () => {
     fetchMe,
     logout,
     clearSession,
+    syncFromStorage,
   }
 })

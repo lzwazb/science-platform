@@ -20,3 +20,11 @@ export function updateUserRoles(id, roleCodes, reason) {
 export function updateUserStatus(id, status, reason) {
   return request.put(`/admin/users/${id}/status`, { status, reason })
 }
+
+/**
+ * 超管重置指定用户密码。
+ * 对应接口：POST /api/v1/admin/users/{id}/reset-password
+ */
+export function resetUserPassword(id, payload = {}) {
+  return request.post(`/admin/users/${id}/reset-password`, payload)
+}

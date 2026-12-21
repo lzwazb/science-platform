@@ -76,9 +76,15 @@ async function handleSubmit() {
   <div class="auth-page">
     <div class="auth-card">
       <header class="auth-card__head">
-        <span class="auth-card__mark">科</span>
-        <h1>注册</h1>
-        <p>注册后为普通用户，可浏览内容、提交知识贡献与参与互动</p>
+        <span class="auth-card__mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
+            <circle cx="12" cy="12" r="8.5" stroke="currentColor" stroke-width="1.5" stroke-opacity="0.85" />
+            <ellipse cx="12" cy="12" rx="9" ry="3.8" stroke="currentColor" stroke-width="1.4" transform="rotate(-28 12 12)" />
+            <circle cx="12" cy="12" r="2.3" fill="#f0a868" />
+          </svg>
+        </span>
+        <h1>注册新账号</h1>
+        <p>注册登录后即可浏览科普、提交知识共建、发布作品草稿与参与活动投稿</p>
       </header>
 
       <el-form
@@ -133,7 +139,7 @@ async function handleSubmit() {
       </div>
 
       <p class="auth-card__hint">
-        创作者、评审员与管理员账号由平台管理员分配，不开放自助注册。
+        所有注册用户均可参与知识共建、发布作品与活动投稿，内容经评审员审核通过后公开展示；认证创作者标识、评审员与管理员权限由平台管理员分配。
       </p>
     </div>
   </div>
@@ -141,24 +147,23 @@ async function handleSubmit() {
 
 <style scoped>
 .auth-page {
-  min-height: calc(100vh - 68px);
+  min-height: calc(100vh - var(--sp-header-height));
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 40px 20px;
-  background:
-    radial-gradient(circle at 18% 22%, var(--sp-primary-a16), transparent 42%),
-    radial-gradient(circle at 82% 78%, var(--sp-primary-a12), transparent 46%);
+  padding: 36px 20px;
+  background: var(--sp-bg);
 }
 
 .auth-card {
   width: 100%;
   max-width: 440px;
-  padding: 32px 32px 26px;
-  background: #fff;
+  padding: 30px 32px 26px;
+  background: var(--sp-surface);
   border: 1px solid var(--sp-border);
-  border-radius: 16px;
-  box-shadow: 0 12px 32px rgba(31, 39, 51, 0.07);
+  border-top: 3px solid var(--sp-primary);
+  border-radius: var(--sp-radius-lg);
+  box-shadow: var(--sp-shadow);
 }
 
 .auth-card__head {
@@ -169,14 +174,13 @@ async function handleSubmit() {
 .auth-card__mark {
   display: inline-grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 42px;
+  height: 42px;
   margin-bottom: 12px;
-  border-radius: 12px;
-  background: linear-gradient(135deg, var(--sp-primary) 0%, var(--sp-primary-dark) 100%);
-  color: #fff;
-  font-size: 20px;
-  font-weight: 700;
+  border-radius: 9px;
+  background: linear-gradient(145deg, var(--sp-primary) 0%, var(--sp-primary-dark) 100%);
+  color: #f7f4ee;
+  box-shadow: 0 3px 10px rgba(20, 89, 92, 0.22);
 }
 
 .auth-card__head h1 {

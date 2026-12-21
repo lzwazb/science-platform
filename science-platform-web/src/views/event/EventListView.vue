@@ -135,7 +135,7 @@ onMounted(fetchEvents)
 .events-page {
   max-width: var(--sp-container);
   margin: 0 auto;
-  padding: var(--sp-gap-lg) 20px var(--sp-gap-xl);
+  padding: 18px 24px 44px;
 }
 
 .events-hero {
@@ -143,19 +143,14 @@ onMounted(fetchEvents)
   align-items: center;
   justify-content: space-between;
   gap: 24px;
-  padding: 26px 30px;
-  margin-bottom: 22px;
-  border-radius: 16px;
-  border: 1px solid var(--sp-border);
-  background:
-    radial-gradient(circle at 84% 20%, var(--sp-primary-a16), transparent 46%),
-    linear-gradient(135deg, #f4f9ff 0%, #ffffff 64%);
+  padding: 0 0 16px;
+  margin-bottom: 20px;
+  border-bottom: 1px solid var(--sp-border);
 }
 
 .events-hero__text h1 {
-  margin: 0 0 8px;
-  font-size: 24px;
-  letter-spacing: -0.2px;
+  margin: 0 0 4px;
+  font-size: 22px;
   color: var(--sp-text-strong);
 }
 
@@ -163,65 +158,65 @@ onMounted(fetchEvents)
   margin: 0;
   max-width: 720px;
   font-size: 13px;
-  line-height: 1.8;
+  line-height: 1.65;
   color: var(--sp-text-muted);
 }
 
 .events-hero__stats {
   display: flex;
-  gap: 26px;
+  gap: 22px;
   flex-shrink: 0;
-  padding-left: 26px;
+  padding-left: 22px;
   border-left: 1px solid var(--sp-border);
 }
 
 .events-hero__stat {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
+  align-items: baseline;
+  gap: 6px;
 }
 
 .events-hero__stat strong {
-  font-size: 24px;
-  line-height: 1.1;
-  color: var(--sp-text-strong);
+  font-family: var(--sp-font-display-num);
+  font-size: 22px;
+  line-height: 1;
+  color: var(--sp-primary-dark);
   font-variant-numeric: tabular-nums;
 }
 
 .events-hero__stat span {
-  font-size: 11.5px;
-  color: var(--sp-text-faint);
+  font-size: 12px;
+  color: var(--sp-text-muted);
 }
 
-/* 两个活动时两列是稳的；管理员增加活动后继续沿用两列，卡片不会被压窄 */
 .event-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 20px;
+  gap: 18px;
 }
 
 .event-card {
   display: flex;
   flex-direction: column;
-  border: 1px solid rgba(24, 44, 68, 0.06);
-  border-radius: 16px;
-  background: #fff;
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius);
+  background: var(--sp-surface);
   overflow: hidden;
   text-decoration: none;
-  box-shadow: 0 1px 2px rgba(24, 44, 68, 0.05);
-  transition: border-color 0.22s ease, box-shadow 0.22s ease, transform 0.22s ease;
+  box-shadow: var(--sp-shadow-sm);
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
 
 .event-card:hover {
-  border-color: rgba(24, 44, 68, 0.1);
-  box-shadow: 0 14px 30px -8px rgba(24, 44, 68, 0.18);
-  transform: translateY(-3px);
+  border-color: var(--sp-border-strong);
+  box-shadow: var(--sp-shadow);
+  transform: translateY(-2px);
 }
 
 .event-card__cover {
   position: relative;
   aspect-ratio: 16 / 9;
-  background: var(--sp-primary-soft);
+  background: var(--sp-bg-warm);
   overflow: hidden;
 }
 
@@ -267,39 +262,38 @@ onMounted(fetchEvents)
 
 .event-card__status {
   position: absolute;
-  top: 12px;
-  left: 12px;
-  padding: 2px 10px;
-  border-radius: 10px;
-  font-size: 11.5px;
+  top: 10px;
+  left: 10px;
+  padding: 2px 9px;
+  border-radius: 3px;
+  font-size: 11px;
   font-weight: 600;
   color: #fff;
-  backdrop-filter: blur(2px);
 }
 
 .event-card__status--ongoing {
-  background: rgba(38, 161, 105, 0.92);
+  background: var(--sp-primary);
 }
 
 .event-card__status--ended {
-  background: rgba(90, 106, 128, 0.82);
+  background: rgba(65, 62, 56, 0.85);
 }
 
 .event-card__status--not_started {
-  background: rgba(90, 106, 128, 0.82);
+  background: rgba(65, 62, 56, 0.85);
 }
 
-/* 倒计时放在封面右下，是进行中活动最有用的一个数字 */
 .event-card__countdown {
   position: absolute;
-  right: 12px;
-  bottom: 12px;
-  padding: 3px 10px;
-  border-radius: 10px;
+  right: 10px;
+  bottom: 10px;
+  padding: 2px 9px;
+  border-radius: 3px;
   background: rgba(255, 255, 255, 0.94);
-  font-size: 11.5px;
+  font-family: var(--sp-font-mono);
+  font-size: 11px;
   font-weight: 600;
-  color: #1f5f3f;
+  color: var(--sp-primary-dark);
   font-variant-numeric: tabular-nums;
 }
 
@@ -356,7 +350,7 @@ onMounted(fetchEvents)
 
 /* 已结束的活动整体降一档，让进行中的卡片先被看到 */
 .event-card--ended {
-  background: #fcfcfd;
+  background: #faf8f3;
 }
 
 .event-card--ended .event-card__body h3 {

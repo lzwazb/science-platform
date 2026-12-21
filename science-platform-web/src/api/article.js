@@ -10,14 +10,6 @@ export function listArticles(params) {
 }
 
 /**
- * 关键词搜索。
- * 对应接口：GET /api/v1/articles/search
- */
-export function searchArticles(params) {
-  return request.get('/articles/search', { params })
-}
-
-/**
  * 文章详情。
  * 对应接口：GET /api/v1/articles/{id}
  */

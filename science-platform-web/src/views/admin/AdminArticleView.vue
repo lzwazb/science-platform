@@ -12,6 +12,8 @@ import {
 } from '@/api/article'
 import { listCategories } from '@/api/category'
 import { STATUS_META } from '@/constants/dict'
+import ImageUploader from '@/components/ImageUploader.vue'
+import MarkdownEditor from '@/components/MarkdownEditor.vue'
 
 const loading = ref(false)
 const rows = ref([])
@@ -253,7 +255,7 @@ onMounted(() => {
 
     <el-table v-loading="loading" :data="rows" border stripe style="width: 100%">
       <el-table-column prop="id" label="ID" width="64" />
-      <el-table-column label="标题" min-width="240" show-overflow-tooltip>
+      <el-table-column label="标题" min-width="280" show-overflow-tooltip>
         <template #default="{ row }">
           <!-- 标题做成链接：直接打开前台文章页，省得复制标题再去搜 -->
           <el-link type="primary" :underline="false" @click="openPreview(row)">
@@ -305,7 +307,8 @@ onMounted(() => {
       />
     </div>
 
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="760px" destroy-on-close>
+    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="min(820px, 94vw)" top="4vh" :close-on-click-modal="false" destroy-on-close>
+      <div class="editor-dialog-body">
       <el-form ref="formRef" :model="form" :rules="rules" label-width="80px">
         <el-form-item label="标题" prop="title">
           <el-input v-model="form.title" maxlength="150" show-word-limit />
@@ -331,17 +334,22 @@ onMounted(() => {
           />
         </el-form-item>
         <el-form-item label="封面" prop="coverUrl">
-          <el-input v-model="form.coverUrl" placeholder="图片地址，例如 /images/articles/dna.svg" />
+          <ImageUploader
+            v-model="form.coverUrl"
+            scene="cover"
+            placeholder="上传封面图片或填写地址，例如 /images/articles/article-01-galaxy-ngc3147.jpg"
+          />
         </el-form-item>
         <el-form-item label="正文" prop="content">
-          <el-input
+          <MarkdownEditor
             v-model="form.content"
-            type="textarea"
+            scene="content"
             :rows="12"
-            placeholder="纯文本，段落之间用空行分隔"
+            placeholder="支持 Markdown 标题、列表、引用与插图，也兼容纯文本分段"
           />
         </el-form-item>
       </el-form>
+      </div>
 
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
@@ -363,5 +371,11 @@ onMounted(() => {
   display: flex;
   justify-content: flex-end;
   margin-top: 16px;
+}
+
+.editor-dialog-body {
+  max-height: 70vh;
+  overflow-y: auto;
+  padding-right: 6px;
 }
 </style>

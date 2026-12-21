@@ -18,13 +18,6 @@ export function listMyContributions(params) {
 }
 
 /**
- * 查看本人的某条贡献。
- */
-export function getMyContribution(id) {
-  return request.get(`/contributions/${id}`)
-}
-
-/**
  * 撤回仍在待审核状态的建议。
  */
 export function withdrawContribution(id) {

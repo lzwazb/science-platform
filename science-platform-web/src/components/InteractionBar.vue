@@ -16,6 +16,8 @@ const props = defineProps({
   targetId: { type: [Number, String], required: true },
 })
 
+const emit = defineEmits(['comment-count-change'])
+
 const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
@@ -37,6 +39,7 @@ async function fetchStatus() {
     likeCount.value = data.likeCount
     favoriteCount.value = data.favoriteCount
     commentCount.value = data.commentCount
+    emit('comment-count-change', commentCount.value)
   } catch {
     // 状态获取失败不阻塞页面，按钮保持默认态
   } finally {

@@ -101,21 +101,15 @@ const routes = [
       },
       {
         path: 'review/contributions',
-        name: 'review-contributions',
-        component: () => import('@/views/contribution/ReviewContributionsView.vue'),
-        meta: { title: '知识贡献审核', requiresAuth: true, roles: ['REVIEWER', 'ADMIN', 'SUPER_ADMIN'] },
+        redirect: '/workbench/reviews/contributions',
       },
       {
         path: 'review/events',
-        name: 'review-events',
-        component: () => import('@/views/review/ReviewEventsView.vue'),
-        meta: { title: '活动评审', requiresAuth: true, roles: ['REVIEWER', 'ADMIN', 'SUPER_ADMIN'] },
+        redirect: '/workbench/reviews/events',
       },
       {
         path: 'review/works',
-        name: 'review-works',
-        component: () => import('@/views/review/ReviewWorksView.vue'),
-        meta: { title: '作品审核', requiresAuth: true, roles: ['REVIEWER', 'ADMIN', 'SUPER_ADMIN'] },
+        redirect: '/workbench/reviews/works',
       },
       {
         path: 'login',
@@ -217,6 +211,12 @@ const routes = [
             meta: { title: '作品管理' },
           },
           {
+            path: 'logs',
+            name: 'admin-logs',
+            component: () => import('@/views/admin/AdminLogsView.vue'),
+            meta: { title: '操作审计日志' },
+          },
+          {
             path: 'settings',
             name: 'admin-settings',
             component: () => import('@/views/admin/AdminSettingsView.vue'),
@@ -224,34 +224,34 @@ const routes = [
           },
         ],
       },
-    ],
-  },
-  {
-    path: '/workbench',
-    component: () => import('@/layouts/AdminLayout.vue'),
-    meta: { requiresAuth: true, roles: ['REVIEWER', 'ADMIN', 'SUPER_ADMIN'] },
-    children: [
       {
-        path: '',
-        redirect: '/workbench/reviews/contributions',
-      },
-      {
-        path: 'reviews/contributions',
-        name: 'workbench-reviews-contributions',
-        component: () => import('@/views/contribution/ReviewContributionsView.vue'),
-        meta: { title: '知识贡献审核' },
-      },
-      {
-        path: 'reviews/works',
-        name: 'workbench-reviews-works',
-        component: () => import('@/views/review/ReviewWorksView.vue'),
-        meta: { title: '作品审核' },
-      },
-      {
-        path: 'reviews/events',
-        name: 'workbench-reviews-events',
-        component: () => import('@/views/review/ReviewEventsView.vue'),
-        meta: { title: '活动审核' },
+        path: 'workbench',
+        component: () => import('@/layouts/AdminLayout.vue'),
+        meta: { requiresAuth: true, roles: ['REVIEWER', 'ADMIN', 'SUPER_ADMIN'] },
+        children: [
+          {
+            path: '',
+            redirect: '/workbench/reviews/contributions',
+          },
+          {
+            path: 'reviews/contributions',
+            name: 'workbench-reviews-contributions',
+            component: () => import('@/views/contribution/ReviewContributionsView.vue'),
+            meta: { title: '知识贡献审核' },
+          },
+          {
+            path: 'reviews/works',
+            name: 'workbench-reviews-works',
+            component: () => import('@/views/review/ReviewWorksView.vue'),
+            meta: { title: '作品审核' },
+          },
+          {
+            path: 'reviews/events',
+            name: 'workbench-reviews-events',
+            component: () => import('@/views/review/ReviewEventsView.vue'),
+            meta: { title: '活动审核' },
+          },
+        ],
       },
     ],
   },

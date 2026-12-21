@@ -13,10 +13,15 @@ import { listCategories } from '@/api/category'
 import { STATUS_META, themeOf } from '@/constants/dict'
 import { formatDate } from '@/utils/datetime'
 import EmptyGuide from '@/components/content/EmptyGuide.vue'
+import ImageUploader from '@/components/ImageUploader.vue'
+import MarkdownEditor from '@/components/MarkdownEditor.vue'
 
 const loading = ref(false)
 const rows = ref([])
+const brokenIds = reactive({})
 const total = ref(0)
+const page = ref(1)
+const size = ref(10)
 const categories = ref([])
 const knowledgeCategories = ref([])
 
@@ -77,8 +82,9 @@ const dialogTitle = computed(() => (dialogMode.value === 'create' ? '新建作�
 
 async function fetchRows() {
   loading.value = true
+  Object.keys(brokenIds).forEach((k) => delete brokenIds[k])
   try {
-    const data = await listMyWorks({ page: 1, size: 100 })
+    const data = await listMyWorks({ page: page.value, size: size.value })
     rows.value = data.records || []
     total.value = data.total || 0
   } catch {
@@ -87,6 +93,11 @@ async function fetchRows() {
   } finally {
     loading.value = false
   }
+}
+
+function handlePageChange(p) {
+  page.value = p
+  fetchRows()
 }
 
 async function fetchOptions() {
@@ -271,7 +282,12 @@ onMounted(() => {
           <div class="creator-list">
             <article v-for="row in group.items" :key="row.id" class="work-row">
               <div class="work-row__cover">
-                <img v-if="row.coverUrl" :src="row.coverUrl" :alt="row.title" />
+                <img
+                  v-if="row.coverUrl && !brokenIds[row.id]"
+                  :src="row.coverUrl"
+                  :alt="row.title"
+                  @error="brokenIds[row.id] = true"
+                />
                 <span v-else>{{ row.title.charAt(0) }}</span>
               </div>
 
@@ -320,11 +336,30 @@ onMounted(() => {
             </article>
           </div>
         </section>
+
+        <div v-if="total > size" class="creator-pagination">
+          <el-pagination
+            :current-page="page"
+            :page-size="size"
+            :total="total"
+            layout="total, prev, pager, next"
+            background
+            @current-change="handlePageChange"
+          />
+        </div>
       </template>
     </div>
 
-    <el-dialog v-model="dialogVisible" :title="dialogTitle" width="760px" destroy-on-close>
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="88px">
+    <el-dialog
+      v-model="dialogVisible"
+      :title="dialogTitle"
+      width="min(820px, 94vw)"
+      top="4vh"
+      :close-on-click-modal="false"
+      destroy-on-close
+    >
+      <div class="editor-dialog-body">
+        <el-form ref="formRef" :model="form" :rules="rules" label-width="88px">
         <el-form-item label="作品标题" prop="title">
           <el-input v-model="form.title" maxlength="150" show-word-limit />
         </el-form-item>
@@ -349,7 +384,11 @@ onMounted(() => {
           />
         </el-form-item>
         <el-form-item label="封面" prop="coverUrl">
-          <el-input v-model="form.coverUrl" placeholder="图片地址，例如 /images/works/dna-score.svg" />
+          <ImageUploader
+            v-model="form.coverUrl"
+            scene="cover"
+            placeholder="上传封面图片或填写地址，例如 /images/works/dna-score.svg"
+          />
         </el-form-item>
         <el-form-item label="所属学科" prop="knowledgeCategoryId">
           <el-select
@@ -371,14 +410,15 @@ onMounted(() => {
           </p>
         </el-form-item>
         <el-form-item label="作品内容" prop="content">
-          <el-input
+          <MarkdownEditor
             v-model="form.content"
-            type="textarea"
+            scene="content"
             :rows="10"
-            placeholder="作品说明、创作思路或图文描述"
+            placeholder="支持 Markdown 图文排版（可插入本地图片），也兼容纯文本说明与创作思路"
           />
         </el-form-item>
       </el-form>
+      </div>
 
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
@@ -393,6 +433,18 @@ onMounted(() => {
   max-width: var(--sp-container-wide);
   margin: 0 auto;
   padding: var(--sp-gap-lg) 20px var(--sp-gap-xl);
+}
+
+.editor-dialog-body {
+  max-height: 70vh;
+  overflow-y: auto;
+  padding-right: 6px;
+}
+
+.creator-pagination {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 18px;
 }
 
 .creator-head {
@@ -433,8 +485,8 @@ onMounted(() => {
   padding: 12px 16px;
   margin-bottom: 18px;
   border: 1px solid var(--sp-border);
-  border-radius: 12px;
-  background: #fbfdff;
+  border-radius: var(--sp-radius);
+  background: var(--sp-surface);
   font-size: 12.5px;
   color: var(--sp-text-muted);
 }

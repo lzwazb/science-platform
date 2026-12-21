@@ -9,82 +9,106 @@
    ========================================================================== */
 
 :root {
-  /* ---------- 品牌色 ---------- */
-  --sp-primary: #347fd1;
-  --sp-primary-dark: #2a66a7;
-  --sp-primary-light: #5b9adf;
-  --sp-primary-soft: #edf3fb;
-  --sp-primary-softer: #f6f9fd;
+  /* ---------- 排版字体系统 ----------
+     重要：Windows 未预装思源宋体时会回退到锯齿感极强的 SimSun（中易宋体），
+     因此中文主字体统一采用清晰现代的无衬线体，靠字号/字重/字距建立期刊层次；
+     数字与西文展示编号使用 Windows 原生高清衬线体 Georgia，兼具书卷气与锐利度。 */
+  --sp-font-serif: 'Source Han Serif SC', 'Noto Serif SC', 'PingFang SC',
+    'Microsoft YaHei UI', 'Microsoft YaHei', sans-serif;
+  --sp-font-display-num: Georgia, 'Times New Roman', serif;
+  --sp-font-sans: 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei UI',
+    'Microsoft YaHei', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --sp-font-mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, 'Liberation Mono', monospace;
 
-  /* 品牌色的透明档位：用于悬停边框、柔光阴影、渐变背景。
-     统一在这里定义，避免各页面自己写死 rgba 数值，
-     换主题色时不用再逐页去改。 */
-  --sp-primary-a08: rgba(52, 127, 209, 0.08);
-  --sp-primary-a10: rgba(52, 127, 209, 0.1);
-  --sp-primary-a12: rgba(52, 127, 209, 0.12);
-  --sp-primary-a15: rgba(52, 127, 209, 0.15);
-  --sp-primary-a16: rgba(52, 127, 209, 0.16);
-  --sp-primary-a22: rgba(52, 127, 209, 0.22);
-  --sp-primary-a40: rgba(52, 127, 209, 0.4);
-  --sp-primary-a45: rgba(52, 127, 209, 0.45);
-  --sp-primary-a50: rgba(52, 127, 209, 0.5);
-  --sp-primary-a92: rgba(52, 127, 209, 0.92);
+  /* ---------- 品牌色：松石深青（自然博物 / 科学期刊气质） ---------- */
+  --sp-primary: #14595c;
+  --sp-primary-dark: #0d3f42;
+  --sp-primary-light: #2b7a7e;
+  --sp-primary-soft: #e9f2f1;
+  --sp-primary-softer: #f3f8f7;
 
-  /* ---------- 文字层级 ---------- */
-  --sp-text-strong: #25364a;
-  --sp-text: #3d4d61;
-  --sp-text-muted: #67768a;
-  --sp-text-faint: #9aa7b8;
+  /* 强调点缀：温润琥珀铜金（用于版本角标、编辑部精选、序号与重点提示） */
+  --sp-accent: #b56527;
+  --sp-accent-dark: #8e4c1a;
+  --sp-accent-soft: #faf0e6;
 
-  /* ---------- 边框与背景 ---------- */
-  --sp-border: #e3ebf5;
-  --sp-border-strong: #d3deeb;
-  --sp-bg: #f5f8fc;
+  /* 品牌色的透明档位：统一随主色变化 */
+  --sp-primary-a08: rgba(20, 89, 92, 0.08);
+  --sp-primary-a10: rgba(20, 89, 92, 0.1);
+  --sp-primary-a12: rgba(20, 89, 92, 0.12);
+  --sp-primary-a15: rgba(20, 89, 92, 0.15);
+  --sp-primary-a16: rgba(20, 89, 92, 0.16);
+  --sp-primary-a22: rgba(20, 89, 92, 0.22);
+  --sp-primary-a40: rgba(20, 89, 92, 0.4);
+  --sp-primary-a45: rgba(20, 89, 92, 0.45);
+  --sp-primary-a50: rgba(20, 89, 92, 0.5);
+  --sp-primary-a92: rgba(20, 89, 92, 0.92);
+
+  /* ---------- 文字层级（浓墨 / 正文墨 / 暖灰 / 淡墨） ---------- */
+  --sp-text-strong: #191c1e;
+  --sp-text: #34393c;
+  --sp-text-muted: #69655c;
+  --sp-text-faint: #969085;
+
+  /* ---------- 边框与纸张背景（象牙暖纸 + 纯白纸面 + 暖石分隔线） ---------- */
+  --sp-border: #e4ded2;
+  --sp-border-strong: #cfc6b6;
+  --sp-ink-rule: #23272a;
+  --sp-bg: #f6f3ec;
+  --sp-bg-warm: #eeeae0;
   --sp-surface: #ffffff;
 
-  /* ---------- 圆角 ---------- */
-  --sp-radius-sm: 8px;
-  --sp-radius: 12px;
-  --sp-radius-lg: 16px;
+  /* ---------- 圆角（克制锐利，消除塑料大圆角感） ---------- */
+  --sp-radius-sm: 4px;
+  --sp-radius: 6px;
+  --sp-radius-lg: 8px;
 
   /* ---------- 间距 ---------- */
   --sp-gap-xs: 8px;
   --sp-gap-sm: 12px;
   --sp-gap: 16px;
   --sp-gap-lg: 24px;
-  --sp-gap-xl: 36px;
+  --sp-gap-xl: 40px;
 
   /* ---------- 容器与布局 ---------- */
-  --sp-container: 1200px;
+  --sp-container: 1180px;
   /* 后台与审核工作台：需要容纳宽表格，比常规内容页略宽 */
   --sp-container-wide: 1240px;
   /* 个人中心、列表型个人页 */
   --sp-container-narrow: 1080px;
   /* 消息、阅读型页面：控制单行长度 */
-  --sp-container-reading: 900px;
-  --sp-header-height: 64px;
+  --sp-container-reading: 840px;
+  --sp-header-height: 60px;
 
-  /* ---------- 阴影（轻边框 + 弱阴影，避免重投影） ---------- */
-  --sp-shadow-sm: 0 1px 3px rgba(37, 54, 74, 0.06);
-  --sp-shadow: 0 4px 16px rgba(37, 54, 74, 0.08);
-  --sp-shadow-lg: 0 10px 28px rgba(52, 127, 209, 0.14);
+  /* ---------- 阴影（克制纸墨阴影，不悬浮不发光） ---------- */
+  --sp-shadow-sm: 0 1px 2px rgba(25, 28, 30, 0.04);
+  --sp-shadow: 0 6px 20px rgba(25, 28, 30, 0.06);
+  --sp-shadow-lg: 0 14px 32px rgba(25, 28, 30, 0.1);
 
   /* ---------- 过渡 ---------- */
   --sp-transition: 0.18s ease;
 
-  /* ---------- Element Plus 主色对齐项目品牌色 ----------
-     Element Plus 的深浅变体是编译期算出来的，
-     这里按 #347fd1 与白/黑混合手动补齐，保证按钮、链接、选中态色调一致。 */
-  --el-color-primary: #347fd1;
-  --el-color-primary-light-3: #71a5df;
-  --el-color-primary-light-5: #99bfe8;
-  --el-color-primary-light-7: #c2d9f1;
-  --el-color-primary-light-8: #d6e5f6;
-  --el-color-primary-light-9: #ebf2fb;
-  --el-color-primary-dark-2: #2a66a7;
+  /* ---------- Element Plus 主题对齐松石深青与暖纸体系 ---------- */
+  --el-color-primary: #14595c;
+  --el-color-primary-light-3: #458587;
+  --el-color-primary-light-5: #77abac;
+  --el-color-primary-light-7: #aad0d1;
+  --el-color-primary-light-8: #c6e0e0;
+  --el-color-primary-light-9: #e9f2f1;
+  --el-color-primary-dark-2: #0d3f42;
+  --el-border-color: #e4ded2;
+  --el-border-color-light: #ece7dc;
+  --el-border-color-lighter: #f1ede4;
+  --el-fill-color-light: #f6f3ec;
+  --el-fill-color-lighter: #faf8f3;
+  --el-bg-color-page: #f6f3ec;
+  --el-border-radius-base: 5px;
+  --el-text-color-primary: #191c1e;
+  --el-text-color-regular: #34393c;
+  --el-text-color-secondary: #69655c;
+  --el-text-color-placeholder: #969085;
 
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC',
-    'Hiragino Sans GB', 'Microsoft YaHei', 'Helvetica Neue', Arial, sans-serif;
+  font-family: var(--sp-font-sans);
   color: var(--sp-text);
   background-color: var(--sp-bg);
   line-height: 1.65;
@@ -119,24 +143,29 @@ h1,
 h2,
 h3,
 h4 {
-  font-weight: 600;
+  font-weight: 700;
   color: var(--sp-text-strong);
   line-height: 1.4;
 }
 
-/* 统一滚动条样式，避免演示时出现突兀的默认滚动条 */
+h1,
+h2 {
+  font-family: var(--sp-font-serif);
+}
+
+/* 统一滚动条样式，暖纸质感 */
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 9px;
+  height: 9px;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #cfdbe8;
-  border-radius: 6px;
+  background: #d3cab9;
+  border-radius: 5px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #b3c4d6;
+  background: #b8ae9b;
 }
 
 /* ==========================================================================
@@ -464,7 +493,7 @@ button:focus-visible,
    ========================================================================== */
 
 .admin-main .el-table th.el-table__cell {
-  background: #f3f7fc;
+  background: #f1ede4;
   color: var(--sp-text-strong);
   font-weight: 600;
 }
@@ -474,7 +503,7 @@ button:focus-visible,
 }
 
 .admin-main .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
-  background: #fafcff;
+  background: #faf8f3;
 }
 
 .admin-main .el-dialog .el-dialog__body {
@@ -493,4 +522,110 @@ button:focus-visible,
 
 .admin-main .el-dialog .el-form-item:last-child {
   margin-bottom: 0;
+}
+
+/* ==========================================================================
+   审核工作台：左队列 + 右详情双栏骨架（三个审核台共用）
+   ========================================================================== */
+
+.rw-body {
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+
+.rw-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 200px;
+}
+
+.rw-item {
+  width: 100%;
+  text-align: left;
+  padding: 12px 14px;
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius);
+  background: var(--sp-surface);
+  cursor: pointer;
+  transition: border-color var(--sp-transition), box-shadow var(--sp-transition), background var(--sp-transition);
+}
+
+.rw-item:hover {
+  border-color: var(--sp-primary-light);
+  box-shadow: var(--sp-shadow-sm);
+}
+
+.rw-item--active {
+  border-color: var(--sp-primary);
+  background: var(--sp-primary-softer);
+  box-shadow: 0 0 0 1px var(--sp-primary-a22);
+}
+
+.rw-item__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.rw-item__title {
+  margin: 0 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.45;
+  color: var(--sp-text-strong);
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.rw-item__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11.5px;
+  color: var(--sp-text-faint);
+}
+
+.rw-detail {
+  position: sticky;
+  top: calc(var(--sp-header-height) + 16px);
+  padding: 20px 22px;
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius-lg);
+  background: var(--sp-surface);
+  box-shadow: var(--sp-shadow-sm);
+  min-height: 360px;
+}
+
+.rw-detail__empty {
+  padding: 48px 16px;
+}
+
+.rw-detail__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--sp-border);
+}
+
+@media (max-width: 960px) {
+  .rw-body {
+    grid-template-columns: 1fr;
+  }
+
+  .rw-detail {
+    position: static;
+  }
 }

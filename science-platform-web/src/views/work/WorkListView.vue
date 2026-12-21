@@ -150,63 +150,64 @@ onMounted(() => {
 
 <template>
   <div class="works-page">
-    <header class="works-hero">
-      <div class="works-hero__text">
+    <header class="works-header">
+      <div class="works-header__text">
         <h1>创意作品</h1>
-        <p>创作者把科普知识做成图文、海报、漫画与短视频；作品可以归入某个学科，也可以先发布、之后再归类。</p>
+        <p>创作者把科普知识做成图文、海报、漫画与短视频；作品按学科分类与知识库文章双向联动。</p>
       </div>
-      <RouterLink to="/creator/works" class="works-hero__cta">
-        <el-button type="primary" plain>我是创作者</el-button>
-      </RouterLink>
+      <div class="works-header__right">
+        <el-input
+          v-model="searchInput"
+          placeholder="搜索作品标题或简介"
+          clearable
+          class="works-header__search"
+          @keyup.enter="applyFilters"
+        >
+          <template #append>
+            <el-button type="primary" @click="applyFilters">检索</el-button>
+          </template>
+        </el-input>
+        <RouterLink to="/creator/works" class="works-header__cta">
+          <el-button type="primary">去创作</el-button>
+        </RouterLink>
+      </div>
     </header>
 
     <section class="works-filters">
-      <el-input
-        v-model="searchInput"
-        placeholder="搜索作品标题或简介"
-        clearable
-        class="works-filters__search"
-        @keyup.enter="applyFilters"
-      >
-        <template #append>
-          <el-button @click="applyFilters">搜索</el-button>
-        </template>
-      </el-input>
-
-      <div class="works-filters__tags">
-        <el-tag
-          :type="activeCategoryId === null ? 'primary' : 'info'"
-          :effect="activeCategoryId === null ? 'dark' : 'plain'"
-          class="works-filters__tag"
+      <div class="works-filters__tabs" role="tablist" aria-label="按作品形态筛选">
+        <button
+          type="button"
+          class="works-chip"
+          :class="{ 'works-chip--active': activeCategoryId === null }"
           @click="selectCategory(null)"
         >
-          全部
-        </el-tag>
-        <el-tag
+          全部形态
+        </button>
+        <button
           v-for="category in categories"
           :key="category.id"
-          :type="activeCategoryId === category.id ? 'primary' : 'info'"
-          :effect="activeCategoryId === category.id ? 'dark' : 'plain'"
-          class="works-filters__tag"
+          type="button"
+          class="works-chip"
+          :class="{ 'works-chip--active': activeCategoryId === category.id }"
           @click="selectCategory(category.id)"
         >
           {{ category.name }}
-        </el-tag>
+        </button>
       </div>
-    </section>
 
-    <section class="works-result-bar">
-      <span>
-        共 <strong>{{ total }}</strong> 件作品<template v-if="activeCategoryName !== '全部'">
-          · {{ activeCategoryName }}</template
-        >
-      </span>
-      <div v-if="hasExtraFilter" class="works-result-bar__filters">
-        <span v-if="activeKnowledgeId" class="works-filter-chip">
-          学科：{{ activeKnowledgeName }}
+      <div class="works-result-bar">
+        <span>
+          共 <strong>{{ total }}</strong> 件作品<template v-if="activeCategoryName !== '全部'">
+            · {{ activeCategoryName }}</template
+          >
         </span>
-        <span v-if="activeCreatorId" class="works-filter-chip">作者：{{ activeCreatorName }}</span>
-        <el-button link type="primary" @click="clearExtraFilters">清空筛选</el-button>
+        <div v-if="hasExtraFilter" class="works-result-bar__filters">
+          <span v-if="activeKnowledgeId" class="works-filter-chip">
+            学科：{{ activeKnowledgeName }}
+          </span>
+          <span v-if="activeCreatorId" class="works-filter-chip">作者：{{ activeCreatorName }}</span>
+          <button type="button" class="works-reset-btn" @click="clearExtraFilters">清空筛选</button>
+        </div>
       </div>
     </section>
 
@@ -257,71 +258,107 @@ onMounted(() => {
 .works-page {
   max-width: var(--sp-container);
   margin: 0 auto;
-  padding: var(--sp-gap-lg) 20px var(--sp-gap-xl);
+  padding: 18px 24px 44px;
 }
 
-.works-hero {
+.works-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 20px;
-  padding: 30px 32px;
-  border-radius: 16px;
-  border: 1px solid var(--sp-border);
-  background:
-    radial-gradient(circle at 84% 20%, var(--sp-primary-a16), transparent 46%),
-    linear-gradient(135deg, #f4f9ff 0%, #ffffff 64%);
+  padding: 0 0 16px;
+  border-bottom: 1px solid var(--sp-border);
 }
 
-.works-hero__text h1 {
-  margin: 0 0 8px;
-  font-size: 26px;
+.works-header__text {
+  min-width: 0;
+}
+
+.works-header__text h1 {
+  margin: 0 0 4px;
+  font-size: 22px;
   color: var(--sp-text-strong);
 }
 
-.works-hero__text p {
+.works-header__text p {
   margin: 0;
   font-size: 13px;
-  line-height: 1.8;
+  line-height: 1.65;
   color: var(--sp-text-muted);
 }
 
-.works-hero__cta {
+.works-header__right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
   flex-shrink: 0;
+}
+
+.works-header__search {
+  width: 280px;
+}
+
+.works-header__cta {
   text-decoration: none;
+  flex-shrink: 0;
 }
 
 .works-filters {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
-  margin-top: 22px;
+  justify-content: space-between;
+  gap: 12px 16px;
+  margin: 14px 0 18px;
 }
 
-.works-filters__search {
-  max-width: 360px;
-}
-
-.works-filters__tags {
+.works-filters__tabs {
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
 }
 
-.works-filters__tag {
+.works-chip {
+  padding: 5px 13px;
+  border: 1px solid var(--sp-border-strong);
+  border-radius: var(--sp-radius-sm);
+  background: var(--sp-surface);
+  font-size: 13px;
+  color: var(--sp-text);
   cursor: pointer;
+  transition: all var(--sp-transition);
+}
+
+.works-chip:hover {
+  border-color: var(--sp-primary);
+  color: var(--sp-primary-dark);
+}
+
+.works-chip--active {
+  background: var(--sp-text-strong);
+  border-color: var(--sp-text-strong);
+  color: #faf8f4;
+  font-weight: 500;
+}
+
+.works-chip--active:hover {
+  background: var(--sp-primary);
+  border-color: var(--sp-primary);
+  color: #fff;
 }
 
 .works-result-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
   gap: 10px;
-  margin: 18px 0 14px;
-  font-size: 13px;
+  font-size: 12.5px;
   color: var(--sp-text-muted);
+}
+
+.works-result-bar strong {
+  color: var(--sp-text-strong);
+  font-family: var(--sp-font-mono);
 }
 
 .works-result-bar__filters {
@@ -331,33 +368,59 @@ onMounted(() => {
 }
 
 .works-filter-chip {
-  padding: 2px 10px;
-  border-radius: 10px;
+  padding: 2px 9px;
+  border-radius: 3px;
   background: var(--sp-primary-soft);
   color: var(--sp-primary-dark);
   font-size: 11.5px;
+  font-weight: 500;
+}
+
+.works-reset-btn {
+  padding: 0;
+  border: none;
+  background: transparent;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--sp-primary-dark);
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .works-grid {
   display: grid;
-  /* 桌面三列 / 中屏两列 / 手机一列 */
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 18px;
+  gap: 16px;
 }
 
-@media (max-width: 1280px) {
+@media (max-width: 1180px) {
   .works-grid {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 900px) {
+@media (max-width: 860px) {
+  .works-header {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .works-header__right {
+    width: 100%;
+  }
+
+  .works-header__search {
+    flex: 1;
+    width: auto;
+  }
+
   .works-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 540px) {
   .works-grid {
     grid-template-columns: minmax(0, 1fr);
   }

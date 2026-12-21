@@ -3,11 +3,14 @@ import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { getArticleDetail } from '@/api/article'
-import { listArticleVersions, submitContribution } from '@/api/contribution'
+import { getArticleVersion, listArticleVersions, submitContribution } from '@/api/contribution'
 import { useUserStore } from '@/stores/user'
 import InteractionBar from '@/components/InteractionBar.vue'
 import CommentSection from '@/components/CommentSection.vue'
+import FeedbackDialog from '@/components/FeedbackDialog.vue'
+import MarkdownRenderer from '@/components/MarkdownRenderer.vue'
 import { themeOf } from '@/constants/dict'
+import { diffLines, summarizeDiff } from '@/utils/diff'
 
 const route = useRoute()
 const router = useRouter()
@@ -16,6 +19,14 @@ const userStore = useUserStore()
 const loading = ref(false)
 const article = ref(null)
 const loadError = ref('')
+const coverBroken = ref(false)
+const brokenWorkIds = reactive({})
+const interactionBarRef = ref(null)
+const commentCount = ref(null)
+
+function handleCommentsChanged() {
+  interactionBarRef.value?.fetchStatus()
+}
 
 const articleId = computed(() => route.params.id)
 
@@ -29,6 +40,8 @@ async function fetchDetail() {
   loading.value = true
   loadError.value = ''
   article.value = null
+  coverBroken.value = false
+  Object.keys(brokenWorkIds).forEach((k) => delete brokenWorkIds[k])
   try {
     article.value = await getArticleDetail(articleId.value)
   } catch (error) {
@@ -102,11 +115,51 @@ async function handleContribute() {
   }
 }
 
+// ---------------- 内容反馈 ----------------
+
+const feedbackVisible = ref(false)
+
+function openFeedback() {
+  if (!userStore.isLoggedIn) {
+    ElMessage.warning('请先登录后再提交内容反馈')
+    router.push({ path: '/login', query: { redirect: route.fullPath } })
+    return
+  }
+  feedbackVisible.value = true
+}
+
 // ---------------- 版本历史 ----------------
 
 const versionsVisible = ref(false)
 const versionsLoading = ref(false)
 const versions = ref([])
+
+const versionDetailVisible = ref(false)
+const versionDetailLoading = ref(false)
+const versionDetailMode = ref('snapshot')
+const selectedVersion = ref(null)
+const versionDetailCache = reactive({})
+
+const snapshotParagraphs = computed(() => {
+  const text = selectedVersion.value?.contentSnapshot
+  if (!text) return []
+  return String(text).replace(/\r\n/g, '\n').split(/\n+/).filter((p) => p.trim().length > 0)
+})
+
+const versionDiffRows = computed(() => {
+  if (!selectedVersion.value || !article.value) return []
+  return diffLines(selectedVersion.value.contentSnapshot || '', article.value.content || '')
+})
+
+const versionDiffSummary = computed(() => summarizeDiff(versionDiffRows.value))
+
+const versionTitleChanged = computed(() => {
+  if (!selectedVersion.value || !article.value) return false
+  return Boolean(
+    selectedVersion.value.titleSnapshot &&
+      selectedVersion.value.titleSnapshot !== article.value.title,
+  )
+})
 
 async function openVersions() {
   versionsVisible.value = true
@@ -121,8 +174,32 @@ async function openVersions() {
   }
 }
 
+async function openVersionDetail(version, mode = 'snapshot') {
+  versionDetailMode.value = mode
+  versionDetailVisible.value = true
+  const cacheKey = `${articleId.value}:${version.versionNo}`
+  if (versionDetailCache[cacheKey]) {
+    selectedVersion.value = versionDetailCache[cacheKey]
+    return
+  }
+  selectedVersion.value = null
+  versionDetailLoading.value = true
+  try {
+    const detail = await getArticleVersion(articleId.value, version.versionNo)
+    versionDetailCache[cacheKey] = detail
+    selectedVersion.value = detail
+  } catch {
+    versionDetailVisible.value = false
+  } finally {
+    versionDetailLoading.value = false
+  }
+}
+
 watch(articleId, () => {
   versions.value = []
+  selectedVersion.value = null
+  versionDetailVisible.value = false
+  Object.keys(versionDetailCache).forEach((key) => delete versionDetailCache[key])
   fetchDetail()
 })
 onMounted(fetchDetail)
@@ -170,12 +247,12 @@ onMounted(fetchDetail)
           </div>
         </header>
 
-        <div v-if="article.coverUrl" class="article-cover">
-          <img :src="article.coverUrl" :alt="article.title" />
+        <div v-if="article.coverUrl && !coverBroken" class="article-cover">
+          <img :src="article.coverUrl" :alt="article.title" @error="coverBroken = true" />
         </div>
 
         <section class="article-body">
-          <p v-for="(para, index) in paragraphs" :key="index">{{ para }}</p>
+          <MarkdownRenderer :content="article.content || ''" />
         </section>
 
         <footer class="article-foot">
@@ -196,9 +273,16 @@ onMounted(fetchDetail)
           <div class="article-actions">
             <el-button type="primary" @click="openContribute">提交纠错 / 补充</el-button>
             <el-button @click="openVersions">版本历史</el-button>
+            <el-button plain @click="openFeedback">内容反馈</el-button>
           </div>
 
-          <InteractionBar target-type="ARTICLE" :target-id="article.id" class="article-interaction" />
+          <InteractionBar
+            ref="interactionBarRef"
+            target-type="ARTICLE"
+            :target-id="article.id"
+            class="article-interaction"
+            @comment-count-change="(n) => (commentCount = n)"
+          />
 
           <p class="article-foot__note">
             发现表述不准确或缺少来源？点击「提交纠错 / 补充」，填写理由与参考来源后进入审核流程。
@@ -206,8 +290,20 @@ onMounted(fetchDetail)
           </p>
         </footer>
 
-        <CommentSection target-type="ARTICLE" :target-id="article.id" />
+        <CommentSection
+          target-type="ARTICLE"
+          :target-id="article.id"
+          :total-count="commentCount"
+          @changed="handleCommentsChanged"
+        />
       </article>
+
+      <FeedbackDialog
+        v-model="feedbackVisible"
+        target-type="ARTICLE"
+        :target-id="article.id"
+        :target-title="article.title"
+      />
 
       <!-- 提交纠错对话框 -->
       <el-dialog v-model="contributeVisible" title="提交纠错 / 补充建议" width="640px" destroy-on-close>
@@ -298,6 +394,14 @@ onMounted(fetchDetail)
                     · 来源建议 #{{ version.sourceContributionId }}
                   </template>
                 </span>
+                <div class="version-item__actions">
+                  <el-button link type="primary" size="small" @click="openVersionDetail(version, 'snapshot')">
+                    查看该版正文
+                  </el-button>
+                  <el-button link type="primary" size="small" @click="openVersionDetail(version, 'diff')">
+                    对比当前版
+                  </el-button>
+                </div>
               </div>
             </el-timeline-item>
           </el-timeline>
@@ -307,6 +411,105 @@ onMounted(fetchDetail)
           </p>
         </div>
       </el-drawer>
+
+      <!-- 历史版本快照与差异对比弹窗 -->
+      <el-dialog
+        v-model="versionDetailVisible"
+        :title="selectedVersion ? `第 ${selectedVersion.versionNo} 版快照` : '历史版本详情'"
+        width="min(860px, 94vw)"
+        top="5vh"
+        destroy-on-close
+      >
+        <div v-loading="versionDetailLoading" class="version-dialog">
+          <template v-if="selectedVersion">
+            <div class="version-dialog__bar">
+              <div class="version-dialog__meta">
+                <span>操作人：{{ selectedVersion.operatorName || '—' }}</span>
+                <span>{{ selectedVersion.createdAt }}</span>
+                <span v-if="selectedVersion.sourceContributionId">
+                  来源建议 #{{ selectedVersion.sourceContributionId }}
+                </span>
+              </div>
+              <el-radio-group v-model="versionDetailMode" size="small">
+                <el-radio-button value="snapshot">快照原文</el-radio-button>
+                <el-radio-button value="diff">
+                  与当前第 {{ article?.versionNo }} 版对比
+                </el-radio-button>
+              </el-radio-group>
+            </div>
+
+            <p v-if="selectedVersion.changeNote" class="version-dialog__note">
+              变更说明：{{ selectedVersion.changeNote }}
+            </p>
+
+            <!-- 快照原文 -->
+            <div v-if="versionDetailMode === 'snapshot'" class="version-snapshot">
+              <h3 class="version-snapshot__title">
+                {{ selectedVersion.titleSnapshot || article?.title }}
+              </h3>
+              <p v-if="selectedVersion.summarySnapshot" class="version-snapshot__summary">
+                {{ selectedVersion.summarySnapshot }}
+              </p>
+              <div class="version-snapshot__body">
+                <p v-for="(para, idx) in snapshotParagraphs" :key="idx">{{ para }}</p>
+              </div>
+            </div>
+
+            <!-- 按行差异对比（纯文本安全渲染，不使用 v-html） -->
+            <div v-else class="version-diff">
+              <div v-if="versionTitleChanged" class="version-diff__title-change">
+                <div class="diff-line diff-line--remove">
+                  <span class="diff-line__prefix">-</span>
+                  <span class="diff-line__text">标题（第 {{ selectedVersion.versionNo }} 版）：{{ selectedVersion.titleSnapshot }}</span>
+                </div>
+                <div class="diff-line diff-line--add">
+                  <span class="diff-line__prefix">+</span>
+                  <span class="diff-line__text">标题（当前第 {{ article?.versionNo }} 版）：{{ article?.title }}</span>
+                </div>
+              </div>
+
+              <div class="version-diff__summary">
+                <span>
+                  对比基准：第 {{ selectedVersion.versionNo }} 版 → 当前第 {{ article?.versionNo }} 版
+                </span>
+                <span class="version-diff__badges">
+                  <span class="diff-badge diff-badge--add">+{{ versionDiffSummary.added }} 行</span>
+                  <span class="diff-badge diff-badge--remove">-{{ versionDiffSummary.removed }} 行</span>
+                </span>
+              </div>
+
+              <el-alert
+                v-if="versionDiffSummary.added === 0 && versionDiffSummary.removed === 0"
+                type="info"
+                :closable="false"
+                show-icon
+                title="该版本正文与当前正式版完全一致"
+                class="version-diff__same-tip"
+              />
+
+              <div class="diff-box">
+                <div
+                  v-for="(row, idx) in versionDiffRows"
+                  :key="idx"
+                  class="diff-line"
+                  :class="`diff-line--${row.type}`"
+                >
+                  <span class="diff-line__no">{{ row.oldLine ?? '' }}</span>
+                  <span class="diff-line__no">{{ row.newLine ?? '' }}</span>
+                  <span class="diff-line__prefix">{{
+                    row.type === 'add' ? '+' : row.type === 'remove' ? '-' : ' '
+                  }}</span>
+                  <span class="diff-line__text">{{ row.text || ' ' }}</span>
+                </div>
+              </div>
+            </div>
+          </template>
+        </div>
+
+        <template #footer>
+          <el-button @click="versionDetailVisible = false">关闭</el-button>
+        </template>
+      </el-dialog>
 
       <!-- 关联创意作品（阶段 5 起） -->
       <section class="article-related">
@@ -325,8 +528,8 @@ onMounted(fetchDetail)
             :to="`/works/${work.id}`"
             class="article-work-card"
           >
-            <div v-if="work.coverUrl" class="article-work-card__cover">
-              <img :src="work.coverUrl" :alt="work.title" loading="lazy" />
+            <div v-if="work.coverUrl && !brokenWorkIds[work.id]" class="article-work-card__cover">
+              <img :src="work.coverUrl" :alt="work.title" loading="lazy" @error="brokenWorkIds[work.id] = true" />
             </div>
             <div class="article-work-card__body">
               <h3>{{ work.title }}</h3>
@@ -349,28 +552,32 @@ onMounted(fetchDetail)
   --cat: var(--sp-primary);
 }
 
-/* 详情卡片顶部的一条学科色指示线：进门就知道这是哪一类内容 */
+/* 学科色圆点指示：与首页、知识库卡片统一 */
 .article-head__cat {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   font-size: 12px;
   font-weight: 600;
-  letter-spacing: 0.2px;
+  letter-spacing: 0.4px;
   color: var(--cat, var(--sp-primary-dark));
 }
 
 .article-head__cat::before {
   content: '';
-  width: 3px;
-  height: 12px;
-  border-radius: 2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
   background: var(--cat, var(--sp-primary));
 }
 
 .article-shell {
   position: relative;
   overflow: hidden;
+  background: var(--sp-surface);
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius);
+  padding: 42px 54px 36px;
 }
 
 .article-shell::before {
@@ -378,7 +585,7 @@ onMounted(fetchDetail)
   position: absolute;
   inset: 0 0 auto;
   height: 3px;
-  background: linear-gradient(90deg, var(--cat), transparent 72%);
+  background: var(--cat, var(--sp-primary));
 }
 
 .article-breadcrumb {
@@ -386,52 +593,51 @@ onMounted(fetchDetail)
   font-size: 13px;
 }
 
-.article-shell {
-  background: #fff;
-  border: 1px solid var(--sp-border);
-  border-radius: 16px;
-  padding: 32px 36px 28px;
-}
-
 .article-head__meta {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: 12px;
+  font-family: var(--sp-font-mono);
   font-size: 12px;
   color: var(--sp-text-faint);
 }
 
 .article-head__title {
-  margin: 14px 0 12px;
-  font-size: 27px;
-  line-height: 1.45;
+  margin: 14px 0 16px;
+  font-family: var(--sp-font-serif);
+  font-size: 32px;
+  font-weight: 700;
+  line-height: 1.38;
   color: var(--sp-text-strong);
-  letter-spacing: 0.3px;
+  letter-spacing: 0.2px;
+  text-wrap: balance;
 }
 
 .article-head__summary {
-  margin: 0 0 18px;
-  padding: 12px 16px;
-  border-left: 3px solid var(--sp-primary);
-  background: var(--sp-primary-soft);
-  border-radius: 0 8px 8px 0;
-  font-size: 13px;
-  line-height: 1.8;
+  margin: 0 0 20px;
+  padding: 14px 18px;
+  border-left: 3px solid var(--sp-accent);
+  background: #faf8f3;
+  border-radius: 0 var(--sp-radius-sm) var(--sp-radius-sm) 0;
+  font-size: 14.5px;
+  line-height: 1.85;
   color: var(--sp-text);
 }
 
 .article-head__author {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 10px;
+  padding-top: 16px;
+  border-top: 1px solid var(--sp-border);
   font-size: 13px;
   color: var(--sp-text-muted);
 }
 
 .article-cover {
-  margin: 22px 0 6px;
-  border-radius: 12px;
+  margin: 26px 0 8px;
+  border-radius: var(--sp-radius-sm);
   overflow: hidden;
   border: 1px solid var(--sp-border);
 }
@@ -442,7 +648,7 @@ onMounted(fetchDetail)
 }
 
 .article-body {
-  margin-top: 24px;
+  margin-top: 28px;
 }
 
 .article-body p {
@@ -470,16 +676,19 @@ onMounted(fetchDetail)
 }
 
 .article-foot__topic {
-  font-size: 13px;
+  font-size: 12.5px;
   padding: 4px 12px;
-  border-radius: 14px;
-  background: var(--sp-primary-soft);
+  border-radius: var(--sp-radius-sm);
+  border: 1px solid var(--sp-border-strong);
+  background: var(--sp-bg);
   color: var(--sp-primary-dark);
   text-decoration: none;
+  transition: all var(--sp-transition);
 }
 
 .article-foot__topic:hover {
-  background: var(--sp-primary-a22);
+  border-color: var(--sp-primary);
+  background: var(--sp-primary-soft);
 }
 
 .article-actions {
@@ -512,38 +721,39 @@ onMounted(fetchDetail)
 }
 
 .article-related__title {
-  margin: 0 0 12px;
-  font-size: 17px;
+  margin: 0 0 14px;
+  font-family: var(--sp-font-serif);
+  font-size: 19px;
   color: var(--sp-text-strong);
 }
 
 .article-related__list {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
-  gap: 12px;
+  gap: 14px;
 }
 
 .article-work-card {
   display: flex;
   flex-direction: column;
   border: 1px solid var(--sp-border);
-  border-radius: 12px;
-  background: #fff;
+  border-radius: var(--sp-radius);
+  background: var(--sp-surface);
   overflow: hidden;
   text-decoration: none;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease, transform 0.18s ease;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
 }
 
 .article-work-card:hover {
-  border-color: var(--sp-primary-a50);
-  box-shadow: 0 8px 20px var(--sp-primary-a10);
+  border-color: var(--sp-border-strong);
+  box-shadow: var(--sp-shadow);
   transform: translateY(-2px);
 }
 
 .article-work-card__cover {
   aspect-ratio: 16 / 9;
   overflow: hidden;
-  background: var(--sp-primary-soft);
+  background: var(--sp-bg-warm);
 }
 
 .article-work-card__cover img {
@@ -554,13 +764,14 @@ onMounted(fetchDetail)
 }
 
 .article-work-card__body {
-  padding: 12px 14px 14px;
+  padding: 14px 16px 15px;
 }
 
 .article-work-card__body h3 {
   margin: 0 0 6px;
-  font-size: 14px;
-  line-height: 1.5;
+  font-family: var(--sp-font-serif);
+  font-size: 15px;
+  line-height: 1.48;
   color: var(--sp-text-strong);
 }
 
@@ -597,8 +808,179 @@ onMounted(fetchDetail)
 }
 
 .version-item__meta {
+  display: block;
   font-size: 12px;
   color: var(--sp-text-faint);
+}
+
+.version-item__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.version-dialog {
+  min-height: 160px;
+}
+
+.version-dialog__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--sp-border);
+}
+
+.version-dialog__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--sp-text-muted);
+}
+
+.version-dialog__note {
+  margin: 12px 0;
+  padding: 8px 12px;
+  border-radius: var(--sp-radius-sm);
+  background: var(--sp-primary-softer);
+  font-size: 12.5px;
+  color: var(--sp-text);
+}
+
+.version-snapshot {
+  max-height: 60vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.version-snapshot__title {
+  margin: 12px 0 8px;
+  font-size: 18px;
+  color: var(--sp-text-strong);
+}
+
+.version-snapshot__summary {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--sp-primary);
+  background: var(--sp-bg);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--sp-text-muted);
+}
+
+.version-snapshot__body p {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.85;
+  color: var(--sp-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.version-diff__title-change {
+  margin-top: 12px;
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius-sm);
+  overflow: hidden;
+}
+
+.version-diff__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 12px 0 10px;
+  font-size: 12px;
+  color: var(--sp-text-muted);
+}
+
+.version-diff__badges {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.diff-badge {
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.diff-badge--add {
+  background: #e6f7ed;
+  color: #137333;
+}
+
+.diff-badge--remove {
+  background: #fdecea;
+  color: #c5221f;
+}
+
+.version-diff__same-tip {
+  margin-bottom: 10px;
+}
+
+.diff-box {
+  max-height: 56vh;
+  overflow-y: auto;
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius-sm);
+  background: #fff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.diff-line {
+  display: flex;
+  align-items: flex-start;
+  padding: 2px 10px;
+  border-bottom: 1px solid rgba(227, 235, 245, 0.45);
+}
+
+.diff-line:last-child {
+  border-bottom: none;
+}
+
+.diff-line--add {
+  background: #ecf9f1;
+  color: #135c2a;
+}
+
+.diff-line--remove {
+  background: #fef0ef;
+  color: #9e1c1a;
+}
+
+.diff-line__no {
+  flex-shrink: 0;
+  width: 34px;
+  text-align: right;
+  padding-right: 8px;
+  color: var(--sp-text-faint);
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.diff-line__prefix {
+  flex-shrink: 0;
+  width: 16px;
+  font-weight: 700;
+  user-select: none;
+}
+
+.diff-line__text {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 .version-note {

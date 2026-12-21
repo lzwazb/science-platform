@@ -329,7 +329,7 @@ onMounted(fetchRows)
           />
         </el-form-item>
         <el-form-item label="封面" prop="coverUrl">
-          <el-input v-model="form.coverUrl" placeholder="图片地址，例如 /images/events/autumn.svg" />
+          <el-input v-model="form.coverUrl" placeholder="图片地址，例如 /images/events/autumn.jpg" />
         </el-form-item>
         <el-form-item label="开始时间" prop="startAt">
           <el-date-picker

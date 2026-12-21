@@ -1,5 +1,5 @@
 <script setup>
-import { onMounted, reactive, ref, watch } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { createComment, deleteComment, listComments } from '@/api/interaction'
@@ -8,9 +8,11 @@ import { useUserStore } from '@/stores/user'
 const props = defineProps({
   targetType: { type: String, required: true },
   targetId: { type: [Number, String], required: true },
+  /** 来自后端统计接口的总评论数（含回复），用于与操作栏口径完全一致 */
+  totalCount: { type: Number, default: null },
 })
 
-const emit = defineEmits(['count-change'])
+const emit = defineEmits(['count-change', 'changed'])
 
 const route = useRoute()
 const router = useRouter()
@@ -26,6 +28,12 @@ const size = ref(10)
 const content = ref('')
 const replyTo = ref(null)
 const replyContent = ref('')
+
+const displayTotal = computed(() => {
+  if (typeof props.totalCount === 'number') return props.totalCount
+  const replySum = comments.value.reduce((sum, item) => sum + (item.replies?.length || 0), 0)
+  return total.value + replySum
+})
 
 async function fetchComments(reset = false) {
   if (reset) {
@@ -73,7 +81,8 @@ async function handleSubmit() {
     })
     content.value = ''
     ElMessage.success('评论已发布')
-    fetchComments(true)
+    await fetchComments(true)
+    emit('changed')
   } catch {
     // 错误已提示
   } finally {
@@ -105,7 +114,8 @@ async function handleReply() {
     replyTo.value = null
     replyContent.value = ''
     ElMessage.success('回复已发布')
-    fetchComments(true)
+    await fetchComments(true)
+    emit('changed')
   } catch {
     // 错误已提示
   } finally {
@@ -126,7 +136,8 @@ async function handleDelete(comment) {
   try {
     await deleteComment(comment.id)
     ElMessage.success('评论已删除')
-    fetchComments(true)
+    await fetchComments(true)
+    emit('changed')
   } catch {
     // 错误已提示
   }
@@ -144,7 +155,7 @@ onMounted(() => fetchComments(true))
 <template>
   <section id="comment-section" class="comment-section">
     <header class="comment-section__head">
-      <h2>评论 <span class="comment-section__count">{{ total }}</span></h2>
+      <h2>评论 <span class="comment-section__count">{{ displayTotal }}</span></h2>
     </header>
 
     <div class="comment-editor">

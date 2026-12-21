@@ -80,9 +80,8 @@ export const CONTRIBUTION_TYPE_LABELS = {
   REWRITE: '重写段落',
 }
 
-/** 内容反馈类型 */
+/** 内容反馈类型（文章正文纠错归属「提交纠错/补充」流程） */
 export const FEEDBACK_TYPE_LABELS = {
-  WRONG_CONTENT: '内容错误',
   COPYRIGHT: '版权问题',
   SPAM: '垃圾信息',
   SUGGESTION: '改进建议',
@@ -127,16 +126,17 @@ export function statusOf(status, dict = STATUS_META) {
  * 保证六色并排时不打架、也能和品牌蓝共处。
  */
 export const CATEGORY_THEME = {
-  天文学: { key: 'astronomy', color: '#5b6ee1', soft: 'rgba(91,110,225,0.10)' },
-  生命科学: { key: 'life', color: '#15a081', soft: 'rgba(21,160,129,0.10)' },
-  健康医学: { key: 'medical', color: '#e0645c', soft: 'rgba(224,100,92,0.10)' },
-  地球与环境: { key: 'earth', color: '#3f9e5a', soft: 'rgba(63,158,90,0.10)' },
-  信息技术: { key: 'tech', color: '#8b5cf6', soft: 'rgba(139,92,246,0.10)' },
-  物理化学: { key: 'physics', color: '#d18f28', soft: 'rgba(209,143,40,0.10)' },
+  天文学: { key: 'astronomy', color: '#3b4d9b', soft: 'rgba(59, 77, 155, 0.10)' },
+  天文宇宙: { key: 'astronomy', color: '#3b4d9b', soft: 'rgba(59, 77, 155, 0.10)' },
+  生命科学: { key: 'life', color: '#1b7a64', soft: 'rgba(27, 122, 100, 0.10)' },
+  健康医学: { key: 'medical', color: '#b44842', soft: 'rgba(180, 72, 66, 0.10)' },
+  地球与环境: { key: 'earth', color: '#3e7744', soft: 'rgba(62, 119, 68, 0.10)' },
+  信息技术: { key: 'tech', color: '#5f499c', soft: 'rgba(95, 73, 156, 0.10)' },
+  物理化学: { key: 'physics', color: '#b0711c', soft: 'rgba(176, 113, 28, 0.10)' },
 }
 
-/** 兜底：未匹配到学科时用品牌蓝 */
-const FALLBACK_THEME = { key: 'default', color: '#347fd1', soft: 'rgba(52,127,209,0.10)' }
+/** 兜底：未匹配到学科时用品牌松石深青 */
+const FALLBACK_THEME = { key: 'default', color: '#14595c', soft: 'rgba(20, 89, 92, 0.10)' }
 
 /**
  * 按分类名取主题色。

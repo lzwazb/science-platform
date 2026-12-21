@@ -17,13 +17,6 @@ export function getEventDetail(id) {
 }
 
 /**
- * 活动优秀作品。
- */
-export function listEventAwards(id) {
-  return request.get(`/events/${id}/awards`)
-}
-
-/**
  * 活动的公开参赛作品（不含评审得分）。
  */
 export function listEventSubmissions(id) {
@@ -40,10 +33,11 @@ export function submitWorkToEvent(eventId, workId) {
 }
 
 /**
- * 我在某个活动中的投稿。
+ * 撤回尚未被评审的活动投稿。
+ * 对应接口：POST /api/v1/events/submissions/{id}/withdraw
  */
-export function listMySubmissionsOfEvent(eventId) {
-  return request.get(`/events/${eventId}/submissions/mine`)
+export function withdrawSubmission(id) {
+  return request.post(`/events/submissions/${id}/withdraw`)
 }
 
 /**

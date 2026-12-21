@@ -38,9 +38,9 @@ defineProps({
 <style scoped>
 .empty-guide {
   padding: 40px 24px 44px;
-  border: 1px dashed var(--sp-border);
-  border-radius: 14px;
-  background: #fbfdff;
+  border: 1px dashed var(--sp-border-strong);
+  border-radius: var(--sp-radius);
+  background: #faf8f3;
   text-align: center;
 }
 

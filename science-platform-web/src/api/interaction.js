@@ -103,6 +103,20 @@ export function listAdminComments(params) {
 }
 
 /**
+ * 后台隐藏评论（前台不可见，可恢复）。
+ */
+export function hideAdminComment(id) {
+  return request.post(`/admin/comments/${id}/hide`)
+}
+
+/**
+ * 后台恢复显示已隐藏评论。
+ */
+export function restoreAdminComment(id) {
+  return request.post(`/admin/comments/${id}/restore`)
+}
+
+/**
  * 后台删除评论（逻辑删除，保留楼层结构）。
  */
 export function deleteAdminComment(id) {
