@@ -123,7 +123,7 @@
 GET /api/v1/health
 ```
 
-无需认证。
+无需认证。已接入滑动窗口防暴力尝试限流：同一账号 15 分钟内连续密码错误达 5 次触发 `429 Too Many Requests`（含剩余等待分钟数提示），登录成功立即清零计数。
 
 **响应示例**（实测输出，2026-10-30 13:21:12）：
 
@@ -158,7 +158,7 @@ POST /api/v1/auth/register
 Content-Type: application/json
 ```
 
-无需认证。只能注册普通用户（`USER` 角色），请求体中没有角色字段。
+无需认证。已接入滑动窗口防暴力尝试限流：同一账号 15 分钟内连续密码错误达 5 次触发 `429 Too Many Requests`（含剩余等待分钟数提示），登录成功立即清零计数。只能注册普通用户（`USER` 角色），请求体中没有角色字段。
 
 | 字段 | 类型 | 必填 | 校验 |
 | --- | --- | --- | --- |
@@ -197,7 +197,7 @@ POST /api/v1/auth/login
 Content-Type: application/json
 ```
 
-无需认证。
+无需认证。已接入滑动窗口防暴力尝试限流：同一账号 15 分钟内连续密码错误达 5 次触发 `429 Too Many Requests`（含剩余等待分钟数提示），登录成功立即清零计数。
 
 ```json
 { "username": "admin01", "password": "123456" }
@@ -328,7 +328,7 @@ GET /api/v1/articles/search?keyword=&page=1&size=10
 GET /api/v1/articles/{id}
 ```
 
-无需认证。返回正文、分类名、作者昵称、所属已发布专题。
+无需认证。已接入滑动窗口防暴力尝试限流：同一账号 15 分钟内连续密码错误达 5 次触发 `429 Too Many Requests`（含剩余等待分钟数提示），登录成功立即清零计数。返回正文、分类名、作者昵称、所属已发布专题。
 
 **副作用**：每次访问把 `view_count` +1（档案 FR-KB-03 的「阅读量」为可选项，此处做最小实现）。
 
@@ -340,7 +340,7 @@ GET /api/v1/articles/{id}
 GET /api/v1/categories?type=ARTICLE
 ```
 
-无需认证。只返回 `status = ENABLED` 的分类，按 `sortOrder` 升序。`type` 可选，取 `ARTICLE` / `WORK`，为空返回全部类型。
+无需认证。已接入滑动窗口防暴力尝试限流：同一账号 15 分钟内连续密码错误达 5 次触发 `429 Too Many Requests`（含剩余等待分钟数提示），登录成功立即清零计数。只返回 `status = ENABLED` 的分类，按 `sortOrder` 升序。`type` 可选，取 `ARTICLE` / `WORK`，为空返回全部类型。
 
 ### 2.9 专题
 
@@ -349,7 +349,7 @@ GET /api/v1/topics        # 列表，附带 articleCount
 GET /api/v1/topics/{id}   # 详情，含按 sort_order 排列的文章
 ```
 
-无需认证。只返回 `status = PUBLISHED` 的专题；专题内文章只含已发布文章。
+无需认证。已接入滑动窗口防暴力尝试限流：同一账号 15 分钟内连续密码错误达 5 次触发 `429 Too Many Requests`（含剩余等待分钟数提示），登录成功立即清零计数。只返回 `status = PUBLISHED` 的专题；专题内文章只含已发布文章。
 
 `articleCount` 统计的是**专题内已发布文章数**，不含草稿。专题详情里的文章顺序取 `topic_article.sort_order`，而不是文章发布时间——实测专题 2 返回顺序为 DNA(3) → 光合作用(4) → 疫苗(8)，与发布时间顺序不同。
 
@@ -365,6 +365,7 @@ GET /api/v1/topics/{id}   # 详情，含按 sort_order 排列的文章
 | PUT | `/api/v1/admin/articles/{id}` | 编辑文章 |
 | POST | `/api/v1/admin/articles/{id}/publish` | 发布 |
 | POST | `/api/v1/admin/articles/{id}/offline` | 下架 |
+| POST | `/api/v1/admin/articles/{id}/versions/{versionNo}/restore` | 回滚文章至指定历史版本（可选 body `{"reason": "..."}`；先将当前版本归档快照再递增 `version_no`，写入 `ARTICLE_VERSION_RESTORE` 日志） |
 | DELETE | `/api/v1/admin/articles/{id}` | 删除（逻辑删除） |
 | GET | `/api/v1/admin/categories` | 分类列表，含已停用 |
 | POST | `/api/v1/admin/categories` | 创建分类 |
@@ -400,7 +401,7 @@ GET /api/v1/works?page=1&size=12&categoryId=&knowledgeCategoryId=&creatorId=&key
 GET /api/v1/works/{id}
 ```
 
-无需认证。**只返回 `status = PUBLISHED` 的作品**——草稿、待审核、已驳回、已下架的作品在列表和详情中一律不可见。
+无需认证。已接入滑动窗口防暴力尝试限流：同一账号 15 分钟内连续密码错误达 5 次触发 `429 Too Many Requests`（含剩余等待分钟数提示），登录成功立即清零计数。**只返回 `status = PUBLISHED` 的作品**——草稿、待审核、已驳回、已下架的作品在列表和详情中一律不可见。
 
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
@@ -948,10 +949,12 @@ DRAFT ──发布──> PUBLISHED ──下架──> OFFLINE
 
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
-| GET | `/api/v1/admin/comments` | 分页列表，支持 `targetType`、`targetId`、`status`、`keyword` |
-| POST | `/api/v1/admin/comments/{id}/hide` | 隐藏正常状态评论（`VISIBLE → HIDDEN`，前台不可见，可恢复） |
+| GET | `/api/v1/admin/comments` | 分页列表，支持 `targetType`、`targetId`、`status`、`keyword`、`authorKeyword` |
+| POST | `/api/v1/admin/comments/{id}/hide` | 隐藏正常状态评论（`VISIBLE → HIDDEN`，前台不可见，通知作者并可恢复） |
 | POST | `/api/v1/admin/comments/{id}/restore` | 恢复显示已隐藏评论（`HIDDEN → VISIBLE`，前台恢复展示） |
-| DELETE | `/api/v1/admin/comments/{id}` | 删除违规评论（逻辑删除，保留楼层结构） |
+| POST | `/api/v1/admin/comments/batch-hide` | 批量隐藏评论，body `{"ids": [1, 2]}`（单次最多 50 条，返回 `{"affected": N}`） |
+| POST | `/api/v1/admin/comments/batch-delete` | 批量逻辑删除评论，body `{"ids": [1, 2]}`（单次最多 50 条，返回 `{"affected": N}`） |
+| DELETE | `/api/v1/admin/comments/{id}` | 删除违规评论（逻辑删除，保留楼层结构并通知作者） |
 
 参数与返回：
 
