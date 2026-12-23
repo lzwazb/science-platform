@@ -1,6 +1,7 @@
 package com.science.platform.modules.contribution.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.science.platform.common.exception.BusinessException;
 import com.science.platform.modules.contribution.entity.ArticleVersion;
 import com.science.platform.modules.contribution.mapper.ArticleVersionMapper;
@@ -8,14 +9,19 @@ import com.science.platform.modules.contribution.vo.ArticleVersionDetailVO;
 import com.science.platform.modules.contribution.vo.ArticleVersionListItemVO;
 import com.science.platform.modules.knowledge.entity.ScienceArticle;
 import com.science.platform.modules.knowledge.mapper.ScienceArticleMapper;
+import com.science.platform.modules.system.service.OperationLogService;
 import com.science.platform.modules.user.entity.SysUser;
 import com.science.platform.modules.user.mapper.SysUserMapper;
 import com.science.platform.security.LoginUser;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
+import java.time.LocalDateTime;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
@@ -38,13 +44,16 @@ public class ArticleVersionService {
     private final ArticleVersionMapper versionMapper;
     private final ScienceArticleMapper articleMapper;
     private final SysUserMapper sysUserMapper;
+    private final OperationLogService operationLogService;
 
     public ArticleVersionService(ArticleVersionMapper versionMapper,
                                  ScienceArticleMapper articleMapper,
-                                 SysUserMapper sysUserMapper) {
+                                 SysUserMapper sysUserMapper,
+                                 OperationLogService operationLogService) {
         this.versionMapper = versionMapper;
         this.articleMapper = articleMapper;
         this.sysUserMapper = sysUserMapper;
+        this.operationLogService = operationLogService;
     }
 
     /**
@@ -127,6 +136,74 @@ public class ArticleVersionService {
             }
         }
         return vo;
+    }
+
+    /**
+     * 将文章恢复至指定历史版本（只追加快照，不抹除任何历史记录）。
+     *
+     * <p>通过行锁 {@code selectByIdForUpdate} 与唯一索引双重防并发：
+     * 先把回滚前的当前版本存入 {@code article_version}，再将文章正文/标题/摘要
+     * 恢复为目标历史快照并递增 {@code version_no}，最后记录审计日志。</p>
+     */
+    @Transactional
+    public int restoreVersion(Long articleId, Integer targetVersionNo, String reason, Long operatorId) {
+        ScienceArticle article = articleMapper.selectByIdForUpdate(articleId);
+        if (article == null) {
+            throw BusinessException.notFound("文章不存在");
+        }
+
+        LambdaQueryWrapper<ArticleVersion> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(ArticleVersion::getArticleId, articleId)
+                .eq(ArticleVersion::getVersionNo, targetVersionNo);
+        ArticleVersion target = versionMapper.selectOne(wrapper);
+        if (target == null) {
+            throw BusinessException.notFound("该历史版本不存在");
+        }
+
+        int currentVersion = article.getVersionNo() == null ? 1 : article.getVersionNo();
+        String trimmedReason = StringUtils.hasText(reason) ? reason.trim() : null;
+        LocalDateTime now = LocalDateTime.now();
+
+        // 1. 将回滚前的当前版本留存为历史快照，保证版本链可追溯
+        ArticleVersion archive = new ArticleVersion();
+        archive.setArticleId(articleId);
+        archive.setVersionNo(currentVersion);
+        archive.setTitleSnapshot(article.getTitle());
+        archive.setSummarySnapshot(article.getSummary());
+        archive.setContentSnapshot(article.getContent());
+        archive.setChangeNote("回滚至第 " + targetVersionNo + " 版前自动归档"
+                + (trimmedReason != null ? "（原因：" + trimmedReason + "）" : ""));
+        archive.setOperatorId(operatorId);
+        archive.setSourceContributionId(null);
+        archive.setCreatedAt(now);
+        try {
+            versionMapper.insert(archive);
+        } catch (DuplicateKeyException ex) {
+            throw BusinessException.conflict("文章版本正在更新，请刷新后重试");
+        }
+
+        // 2. 用目标快照恢复文章并递增版本号
+        String restoredTitle = StringUtils.hasText(target.getTitleSnapshot())
+                ? target.getTitleSnapshot()
+                : article.getTitle();
+        int newVersion = currentVersion + 1;
+
+        LambdaUpdateWrapper<ScienceArticle> updateWrapper = new LambdaUpdateWrapper<>();
+        updateWrapper.eq(ScienceArticle::getId, articleId)
+                .set(ScienceArticle::getTitle, restoredTitle)
+                .set(ScienceArticle::getSummary, target.getSummarySnapshot())
+                .set(ScienceArticle::getContent, target.getContentSnapshot())
+                .set(ScienceArticle::getVersionNo, newVersion)
+                .set(ScienceArticle::getUpdatedAt, now);
+        articleMapper.update(null, updateWrapper);
+
+        // 3. 记录操作审计日志
+        operationLogService.record(operatorId, "ARTICLE_VERSION_RESTORE", "ARTICLE", articleId,
+                "将文章《" + restoredTitle + "》从第 " + currentVersion + " 版回滚至第 "
+                        + targetVersionNo + " 版（新版本号 v" + newVersion + "）"
+                        + (trimmedReason != null ? "：" + trimmedReason : ""));
+
+        return newVersion;
     }
 
     /**

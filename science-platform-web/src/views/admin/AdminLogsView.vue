@@ -43,6 +43,7 @@ const actionLabels = {
   ARTICLE_UPDATE: { text: '更新文章', type: 'info' },
   ARTICLE_PUBLISH: { text: '发布文章', type: 'success' },
   ARTICLE_OFFLINE: { text: '下架文章', type: 'warning' },
+  ARTICLE_VERSION_RESTORE: { text: '版本回滚', type: 'warning' },
   ARTICLE_DELETE: { text: '删除文章', type: 'danger' },
   CONTRIBUTION_APPROVE: { text: '采纳贡献', type: 'success' },
   CONTRIBUTION_REJECT: { text: '驳回贡献', type: 'danger' },

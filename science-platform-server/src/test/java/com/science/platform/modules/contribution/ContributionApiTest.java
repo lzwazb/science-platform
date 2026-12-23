@@ -380,4 +380,50 @@ class ContributionApiTest {
         mockMvc.perform(get("/api/v1/articles/3/versions/99"))
                 .andExpect(status().isNotFound());
     }
+
+    @Test
+    @DisplayName("管理员可将文章回滚至指定历史版本：只追加归档快照、版本号递增、记录审计日志，非管理员返回 403")
+    void adminCanRestoreHistoricalVersion() throws Exception {
+        String reviewerToken = token("reviewer01");
+        String adminToken = token("admin01");
+
+        // 评审员无权执行版本回滚 -> 403
+        mockMvc.perform(post("/api/v1/admin/articles/3/versions/1/restore")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"越权测试\"}")
+                        .header("Authorization", "Bearer " + reviewerToken))
+                .andExpect(status().isForbidden());
+
+        // 读取第 1 版快照原文
+        MvcResult v1Res = mockMvc.perform(get("/api/v1/articles/3/versions/1"))
+                .andExpect(status().isOk())
+                .andReturn();
+        String v1Content = readJson(v1Res).path("data").path("contentSnapshot").asText();
+        int versionBefore = articleMapper.selectById(3L).getVersionNo();
+
+        // 管理员回滚至第 1 版
+        mockMvc.perform(post("/api/v1/admin/articles/3/versions/1/restore")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"reason\":\"恢复初版表述做对照\"}")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.versionNo").value(versionBefore + 1))
+                .andExpect(jsonPath("$.data.content").value(v1Content));
+
+        // 校验回滚前的版本被自动归档到 article_version，未丢失任何历史
+        mockMvc.perform(get("/api/v1/articles/3/versions/" + versionBefore))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.changeNote").value(
+                        org.hamcrest.Matchers.containsString("回滚至第 1 版前自动归档")));
+
+        // 校验操作日志记录了 ARTICLE_VERSION_RESTORE
+        MvcResult logRes = mockMvc.perform(get("/api/v1/admin/operation-logs")
+                        .param("module", "ARTICLE")
+                        .param("action", "ARTICLE_VERSION_RESTORE")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertTrue(readJson(logRes).path("data").path("records").size() >= 1,
+                "版本回滚应写入 ARTICLE_VERSION_RESTORE 操作日志");
+    }
 }

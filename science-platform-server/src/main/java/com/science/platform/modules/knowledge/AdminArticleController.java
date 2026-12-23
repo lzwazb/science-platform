@@ -2,6 +2,8 @@ package com.science.platform.modules.knowledge;
 
 import com.science.platform.common.ApiResponse;
 import com.science.platform.common.PageResult;
+import com.science.platform.modules.contribution.dto.ArticleVersionRestoreRequest;
+import com.science.platform.modules.contribution.service.ArticleVersionService;
 import com.science.platform.modules.knowledge.dto.ArticleSaveRequest;
 import com.science.platform.modules.knowledge.service.ArticleAdminService;
 import com.science.platform.modules.knowledge.vo.ArticleDetailVO;
@@ -35,9 +37,12 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminArticleController {
 
     private final ArticleAdminService articleAdminService;
+    private final ArticleVersionService articleVersionService;
 
-    public AdminArticleController(ArticleAdminService articleAdminService) {
+    public AdminArticleController(ArticleAdminService articleAdminService,
+                                  ArticleVersionService articleVersionService) {
         this.articleAdminService = articleAdminService;
+        this.articleVersionService = articleVersionService;
     }
 
     /**
@@ -98,6 +103,20 @@ public class AdminArticleController {
     @PostMapping("/{id}/offline")
     public ApiResponse<ArticleDetailVO> offline(@PathVariable Long id) {
         return ApiResponse.success("文章已下架", articleAdminService.offline(id));
+    }
+
+    /**
+     * 恢复文章至指定历史版本（只追加快照，不抹除历史）。
+     */
+    @PostMapping("/{id}/versions/{versionNo}/restore")
+    public ApiResponse<ArticleDetailVO> restoreVersion(
+            @PathVariable Long id,
+            @PathVariable @Min(value = 1, message = "版本号必须大于 0") Integer versionNo,
+            @Valid @RequestBody(required = false) ArticleVersionRestoreRequest request) {
+        String reason = request == null ? null : request.getReason();
+        articleVersionService.restoreVersion(id, versionNo, reason, SecurityUtils.currentUserId());
+        return ApiResponse.success("已恢复至第 " + versionNo + " 版内容",
+                articleAdminService.getDetailForAdmin(id));
     }
 
     /**

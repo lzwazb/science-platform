@@ -2,10 +2,12 @@ package com.science.platform.modules.interaction;
 
 import com.science.platform.common.ApiResponse;
 import com.science.platform.common.PageResult;
+import com.science.platform.modules.interaction.dto.CommentBatchRequest;
 import com.science.platform.modules.interaction.service.AdminCommentService;
 import com.science.platform.modules.interaction.service.CommentService;
 import com.science.platform.modules.interaction.vo.AdminCommentVO;
 import com.science.platform.security.SecurityUtils;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import org.springframework.security.access.prepost.PreAuthorize;
@@ -14,9 +16,12 @@ import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.Map;
 
 /**
  * 评论管理（后台）。
@@ -55,9 +60,28 @@ public class AdminCommentController {
             @RequestParam(required = false) String targetType,
             @RequestParam(required = false) Long targetId,
             @RequestParam(required = false) String status,
-            @RequestParam(required = false) String keyword) {
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) String authorKeyword) {
         return ApiResponse.success(PageResult.of(
-                adminCommentService.pageAll(page, size, targetType, targetId, status, keyword)));
+                adminCommentService.pageAll(page, size, targetType, targetId, status, keyword, authorKeyword)));
+    }
+
+    /**
+     * 批量隐藏正常状态评论。
+     */
+    @PostMapping("/batch-hide")
+    public ApiResponse<Map<String, Integer>> batchHide(@Valid @RequestBody CommentBatchRequest request) {
+        int affected = commentService.batchHide(request.getIds(), SecurityUtils.currentUserId());
+        return ApiResponse.success("已批量隐藏 " + affected + " 条评论", Map.of("affected", affected));
+    }
+
+    /**
+     * 批量逻辑删除评论。
+     */
+    @PostMapping("/batch-delete")
+    public ApiResponse<Map<String, Integer>> batchDelete(@Valid @RequestBody CommentBatchRequest request) {
+        int affected = commentService.batchDelete(request.getIds(), SecurityUtils.currentUserId());
+        return ApiResponse.success("已批量删除 " + affected + " 条评论", Map.of("affected", affected));
     }
 
     /**

@@ -2,6 +2,8 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
+  batchDeleteAdminComments,
+  batchHideAdminComments,
   deleteAdminComment,
   hideAdminComment,
   listAdminComments,
@@ -11,6 +13,8 @@ import {
 const loading = ref(false)
 const rows = ref([])
 const total = ref(0)
+const selectedRows = ref([])
+const batchActing = ref(false)
 
 const filters = reactive({
   page: 1,
@@ -18,6 +22,7 @@ const filters = reactive({
   targetType: '',
   status: '',
   keyword: '',
+  authorKeyword: '',
 })
 
 const targetOptions = [
@@ -59,9 +64,11 @@ async function fetchRows() {
       targetType: filters.targetType || undefined,
       status: filters.status || undefined,
       keyword: filters.keyword.trim() || undefined,
+      authorKeyword: filters.authorKeyword.trim() || undefined,
     })
     rows.value = data.records || []
     total.value = data.total || 0
+    selectedRows.value = []
   } catch {
     rows.value = []
     total.value = 0
@@ -73,6 +80,64 @@ async function fetchRows() {
 function handleFilterChange() {
   filters.page = 1
   fetchRows()
+}
+
+function handleSelectionChange(list) {
+  selectedRows.value = list || []
+}
+
+async function handleBatchHide() {
+  const targetIds = selectedRows.value.filter((r) => r.status === 'VISIBLE').map((r) => r.id)
+  if (targetIds.length === 0) {
+    ElMessage.warning('所选评论中没有处于「正常」状态的记录')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      `确定批量隐藏选中的 ${targetIds.length} 条正常评论吗？隐藏后前台不再展示，后续可恢复。`,
+      '批量隐藏评论',
+      { type: 'warning', confirmButtonText: '确认隐藏', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  batchActing.value = true
+  try {
+    const res = await batchHideAdminComments(targetIds)
+    ElMessage.success(`已批量隐藏 ${res?.affected ?? targetIds.length} 条评论`)
+    fetchRows()
+  } catch {
+    // 错误已提示
+  } finally {
+    batchActing.value = false
+  }
+}
+
+async function handleBatchDelete() {
+  const targetIds = selectedRows.value.filter((r) => r.status !== 'DELETED').map((r) => r.id)
+  if (targetIds.length === 0) {
+    ElMessage.warning('所选评论均已删除')
+    return
+  }
+  try {
+    await ElMessageBox.confirm(
+      `确定批量删除选中的 ${targetIds.length} 条评论吗？删除为逻辑删除并通知作者，不可恢复。`,
+      '批量删除评论',
+      { type: 'warning', confirmButtonText: '确认删除', cancelButtonText: '取消' },
+    )
+  } catch {
+    return
+  }
+  batchActing.value = true
+  try {
+    const res = await batchDeleteAdminComments(targetIds)
+    ElMessage.success(`已批量删除 ${res?.affected ?? targetIds.length} 条评论`)
+    fetchRows()
+  } catch {
+    // 错误已提示
+  } finally {
+    batchActing.value = false
+  }
 }
 
 async function handleHide(row) {
@@ -156,15 +221,40 @@ onMounted(fetchRows)
         v-model="filters.keyword"
         placeholder="搜索评论内容"
         clearable
-        style="width: 240px"
+        style="width: 200px"
+        @keyup.enter="handleFilterChange"
+        @clear="handleFilterChange"
+      />
+      <el-input
+        v-model="filters.authorKeyword"
+        placeholder="评论者昵称/账号"
+        clearable
+        style="width: 170px"
         @keyup.enter="handleFilterChange"
         @clear="handleFilterChange"
       />
       <el-button type="primary" plain @click="handleFilterChange">搜索</el-button>
+      <div v-if="selectedRows.length" class="admin-toolbar__batch">
+        <span class="admin-toolbar__hint">已选 {{ selectedRows.length }} 条</span>
+        <el-button size="small" type="warning" plain :loading="batchActing" @click="handleBatchHide">
+          批量隐藏
+        </el-button>
+        <el-button size="small" type="danger" plain :loading="batchActing" @click="handleBatchDelete">
+          批量删除
+        </el-button>
+      </div>
       <span class="admin-toolbar__hint">共 {{ total }} 条</span>
     </div>
 
-    <el-table v-loading="loading" :data="rows" border stripe style="width: 100%">
+    <el-table
+      v-loading="loading"
+      :data="rows"
+      border
+      stripe
+      style="width: 100%"
+      @selection-change="handleSelectionChange"
+    >
+      <el-table-column type="selection" width="44" :selectable="(row) => row.status !== 'DELETED'" />
       <el-table-column prop="id" label="ID" width="64" />
       <el-table-column label="目标" min-width="200" show-overflow-tooltip>
         <template #default="{ row }">
@@ -252,6 +342,14 @@ onMounted(fetchRows)
   margin-left: 6px;
   font-size: 12px;
   color: var(--sp-text-muted);
+}
+
+.admin-toolbar__batch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding-left: 8px;
+  border-left: 1px solid var(--sp-border);
 }
 
 .admin-pagination {

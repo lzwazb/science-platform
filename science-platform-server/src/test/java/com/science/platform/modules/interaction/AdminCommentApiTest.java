@@ -228,4 +228,61 @@ class AdminCommentApiTest {
         }
         assertTrue(visibleAfterRestore, "恢复显示后的评论应重新出现在前台列表");
     }
+
+    @Test
+    @DisplayName("管理员支持按评论者筛选、批量隐藏与批量删除，并向被治理评论作者发送站内通知")
+    void adminFilterByAuthorBatchOpsAndNotifications() throws Exception {
+        String userToken = token("user01");
+        String adminToken = token("admin01");
+        String prefix = "批量治理测试-" + System.nanoTime();
+        long c1 = createComment(userToken, prefix + "-1");
+        long c2 = createComment(userToken, prefix + "-2");
+
+        // 按评论者关键词（user01 / 好奇的小周）精准筛选
+        MvcResult byAuthor = mockMvc.perform(get("/api/v1/admin/comments")
+                        .param("keyword", prefix)
+                        .param("authorKeyword", "好奇的小周")
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertEquals(2, readJson(byAuthor).path("data").path("total").asInt());
+
+        // 批量隐藏两条正常评论
+        String idsBody = objectMapper.writeValueAsString(Map.of("ids", java.util.List.of(c1, c2)));
+        mockMvc.perform(post("/api/v1/admin/comments/batch-hide")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(idsBody)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.affected").value(2));
+        assertEquals("HIDDEN", commentMapper.selectById(c1).getStatus());
+        assertEquals("HIDDEN", commentMapper.selectById(c2).getStatus());
+
+        // 批量删除两条已隐藏评论
+        mockMvc.perform(post("/api/v1/admin/comments/batch-delete")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(idsBody)
+                        .header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.affected").value(2));
+        assertEquals("DELETED", commentMapper.selectById(c1).getStatus());
+        assertEquals("DELETED", commentMapper.selectById(c2).getStatus());
+
+        // 校验评论作者收到隐藏与删除站内通知
+        MvcResult notices = mockMvc.perform(get("/api/v1/notifications")
+                        .param("size", "20")
+                        .header("Authorization", "Bearer " + userToken))
+                .andExpect(status().isOk())
+                .andReturn();
+        boolean foundHideNotice = false;
+        boolean foundDeleteNotice = false;
+        for (JsonNode n : readJson(notices).path("data").path("records")) {
+            if ("SYSTEM".equals(n.path("type").asText())) {
+                if ("评论已被隐藏".equals(n.path("title").asText())) foundHideNotice = true;
+                if ("评论已被删除".equals(n.path("title").asText())) foundDeleteNotice = true;
+            }
+        }
+        assertTrue(foundHideNotice, "隐藏评论应向作者发送站内通知");
+        assertTrue(foundDeleteNotice, "删除评论应向作者发送站内通知");
+    }
 }

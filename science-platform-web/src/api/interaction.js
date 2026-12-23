@@ -117,6 +117,20 @@ export function restoreAdminComment(id) {
 }
 
 /**
+ * 后台批量隐藏正常状态评论。
+ */
+export function batchHideAdminComments(ids) {
+  return request.post('/admin/comments/batch-hide', { ids })
+}
+
+/**
+ * 后台批量逻辑删除评论。
+ */
+export function batchDeleteAdminComments(ids) {
+  return request.post('/admin/comments/batch-delete', { ids })
+}
+
+/**
  * 后台删除评论（逻辑删除，保留楼层结构）。
  */
 export function deleteAdminComment(id) {

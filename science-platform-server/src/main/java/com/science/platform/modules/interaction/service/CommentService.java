@@ -40,15 +40,18 @@ public class CommentService {
     private final SysUserMapper sysUserMapper;
     private final NotificationService notificationService;
     private final OperationLogService operationLogService;
+    private final InteractionTargetResolver targetResolver;
 
     public CommentService(InteractionCommentMapper commentMapper,
                           SysUserMapper sysUserMapper,
                           NotificationService notificationService,
-                          OperationLogService operationLogService) {
+                          OperationLogService operationLogService,
+                          InteractionTargetResolver targetResolver) {
         this.commentMapper = commentMapper;
         this.sysUserMapper = sysUserMapper;
         this.notificationService = notificationService;
         this.operationLogService = operationLogService;
+        this.targetResolver = targetResolver;
     }
 
     /**
@@ -174,11 +177,13 @@ public class CommentService {
                 .set(InteractionComment::getUpdatedAt, LocalDateTime.now());
         commentMapper.update(null, wrapper);
 
-        // 管理员删除属于治理动作，记入操作日志；用户删自己的评论不记，避免日志噪音
+        // 管理员删除属于治理动作，记入操作日志并通知评论作者；用户删自己的评论不记，避免日志噪音
         if (isAdmin) {
             operationLogService.record(operatorId, "COMMENT_DELETE", comment.getTargetType(),
                     comment.getTargetId(),
                     "删除评论 #" + id + "（" + comment.getTargetType() + "#" + comment.getTargetId() + "）");
+            notifyCommentAuthor(comment, operatorId, "评论已被删除",
+                    "你在%s下发表的评论因不符合社区规范已被管理员删除。");
         }
     }
 
@@ -207,6 +212,92 @@ public class CommentService {
         operationLogService.record(operatorId, "COMMENT_HIDE", comment.getTargetType(),
                 comment.getTargetId(),
                 "隐藏评论 #" + id + "（" + comment.getTargetType() + "#" + comment.getTargetId() + "）");
+        notifyCommentAuthor(comment, operatorId, "评论已被隐藏",
+                "你在%s下发表的评论已被管理员隐藏，前台暂不展示。");
+    }
+
+    /**
+     * 管理员批量隐藏正常状态评论，自动跳过非 VISIBLE 项，返回实际隐藏条数。
+     */
+    @Transactional
+    public int batchHide(List<Long> ids, Long operatorId) {
+        List<Long> distinctIds = ids.stream().filter(Objects::nonNull).distinct().toList();
+        if (distinctIds.isEmpty()) {
+            return 0;
+        }
+        List<InteractionComment> comments = commentMapper.selectBatchIds(distinctIds);
+        int affected = 0;
+        LocalDateTime now = LocalDateTime.now();
+        for (InteractionComment comment : comments) {
+            if (!STATUS_VISIBLE.equals(comment.getStatus())) {
+                continue;
+            }
+            LambdaUpdateWrapper<InteractionComment> wrapper = new LambdaUpdateWrapper<>();
+            wrapper.eq(InteractionComment::getId, comment.getId())
+                    .eq(InteractionComment::getStatus, STATUS_VISIBLE)
+                    .set(InteractionComment::getStatus, STATUS_HIDDEN)
+                    .set(InteractionComment::getUpdatedAt, now);
+            if (commentMapper.update(null, wrapper) > 0) {
+                affected++;
+                operationLogService.record(operatorId, "COMMENT_HIDE", comment.getTargetType(),
+                        comment.getTargetId(),
+                        "批量隐藏评论 #" + comment.getId()
+                                + "（" + comment.getTargetType() + "#" + comment.getTargetId() + "）");
+                notifyCommentAuthor(comment, operatorId, "评论已被隐藏",
+                        "你在%s下发表的评论已被管理员隐藏，前台暂不展示。");
+            }
+        }
+        return affected;
+    }
+
+    /**
+     * 管理员批量删除未删除评论，自动跳过已 DELETED 项，返回实际删除条数。
+     */
+    @Transactional
+    public int batchDelete(List<Long> ids, Long operatorId) {
+        List<Long> distinctIds = ids.stream().filter(Objects::nonNull).distinct().toList();
+        if (distinctIds.isEmpty()) {
+            return 0;
+        }
+        List<InteractionComment> comments = commentMapper.selectBatchIds(distinctIds);
+        int affected = 0;
+        LocalDateTime now = LocalDateTime.now();
+        for (InteractionComment comment : comments) {
+            if (STATUS_DELETED.equals(comment.getStatus())) {
+                continue;
+            }
+            LambdaUpdateWrapper<InteractionComment> wrapper = new LambdaUpdateWrapper<>();
+            wrapper.eq(InteractionComment::getId, comment.getId())
+                    .ne(InteractionComment::getStatus, STATUS_DELETED)
+                    .set(InteractionComment::getStatus, STATUS_DELETED)
+                    .set(InteractionComment::getUpdatedAt, now);
+            if (commentMapper.update(null, wrapper) > 0) {
+                affected++;
+                operationLogService.record(operatorId, "COMMENT_DELETE", comment.getTargetType(),
+                        comment.getTargetId(),
+                        "批量删除评论 #" + comment.getId()
+                                + "（" + comment.getTargetType() + "#" + comment.getTargetId() + "）");
+                notifyCommentAuthor(comment, operatorId, "评论已被删除",
+                        "你在%s下发表的评论因不符合社区规范已被管理员删除。");
+            }
+        }
+        return affected;
+    }
+
+    private void notifyCommentAuthor(InteractionComment comment, Long operatorId,
+                                     String title, String contentTemplate) {
+        if (comment.getUserId() == null || Objects.equals(comment.getUserId(), operatorId)) {
+            return;
+        }
+        String targetTitle = targetResolver.titleOf(comment.getTargetType(), comment.getTargetId());
+        String targetDesc = "《" + targetTitle + "》";
+        notificationService.send(
+                comment.getUserId(),
+                "SYSTEM",
+                title,
+                String.format(contentTemplate, targetDesc),
+                comment.getTargetType(),
+                comment.getTargetId());
     }
 
     /**

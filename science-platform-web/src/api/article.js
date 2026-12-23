@@ -63,6 +63,13 @@ export function offlineArticle(id) {
 }
 
 /**
+ * 恢复文章至指定历史版本（仅管理员及以上）。
+ */
+export function restoreArticleVersion(articleId, versionNo, reason) {
+  return request.post(`/admin/articles/${articleId}/versions/${versionNo}/restore`, { reason })
+}
+
+/**
  * 删除文章（逻辑删除）。
  */
 export function deleteArticle(id) {

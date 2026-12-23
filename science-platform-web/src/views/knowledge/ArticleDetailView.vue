@@ -1,8 +1,8 @@
 <script setup>
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
-import { getArticleDetail } from '@/api/article'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { getArticleDetail, restoreArticleVersion } from '@/api/article'
 import { getArticleVersion, listArticleVersions, submitContribution } from '@/api/contribution'
 import { useUserStore } from '@/stores/user'
 import InteractionBar from '@/components/InteractionBar.vue'
@@ -133,6 +133,9 @@ function openFeedback() {
 const versionsVisible = ref(false)
 const versionsLoading = ref(false)
 const versions = ref([])
+const restoringVersion = ref(false)
+
+const canRestoreVersion = computed(() => userStore.hasAnyRole(['ADMIN', 'SUPER_ADMIN']))
 
 const versionDetailVisible = ref(false)
 const versionDetailLoading = ref(false)
@@ -161,9 +164,8 @@ const versionTitleChanged = computed(() => {
   )
 })
 
-async function openVersions() {
-  versionsVisible.value = true
-  if (versions.value.length > 0) return
+async function loadVersions(force = false) {
+  if (!force && versions.value.length > 0) return
   versionsLoading.value = true
   try {
     versions.value = await listArticleVersions(articleId.value)
@@ -171,6 +173,45 @@ async function openVersions() {
     versions.value = []
   } finally {
     versionsLoading.value = false
+  }
+}
+
+async function openVersions() {
+  versionsVisible.value = true
+  await loadVersions(false)
+}
+
+async function handleRestoreVersion(version) {
+  if (!version || !article.value) return
+  let reason = ''
+  try {
+    const res = await ElMessageBox.prompt(
+      `确认将文章恢复为第 ${version.versionNo} 版快照吗？当前第 ${article.value.versionNo} 版内容会自动归档保留，版本号将递增。`,
+      `恢复至第 ${version.versionNo} 版`,
+      {
+        confirmButtonText: '确认恢复',
+        cancelButtonText: '取消',
+        inputPlaceholder: '可选：填写回滚原因（将写入版本记录与审计日志）',
+        inputValidator: (val) => (!val || val.length <= 300 ? true : '回滚原因不能超过 300 字'),
+      },
+    )
+    reason = (res.value || '').trim()
+  } catch {
+    return
+  }
+
+  restoringVersion.value = true
+  try {
+    const updated = await restoreArticleVersion(article.value.id, version.versionNo, reason)
+    article.value = updated
+    versionDetailVisible.value = false
+    Object.keys(versionDetailCache).forEach((k) => delete versionDetailCache[k])
+    await loadVersions(true)
+    ElMessage.success(`已恢复至第 ${version.versionNo} 版内容（当前已升级为第 ${updated.versionNo} 版）`)
+  } catch {
+    // 错误已提示
+  } finally {
+    restoringVersion.value = false
   }
 }
 
@@ -401,6 +442,16 @@ onMounted(fetchDetail)
                   <el-button link type="primary" size="small" @click="openVersionDetail(version, 'diff')">
                     对比当前版
                   </el-button>
+                  <el-button
+                    v-if="canRestoreVersion"
+                    link
+                    type="warning"
+                    size="small"
+                    :loading="restoringVersion"
+                    @click="handleRestoreVersion(version)"
+                  >
+                    恢复到此版本
+                  </el-button>
                 </div>
               </div>
             </el-timeline-item>
@@ -508,6 +559,14 @@ onMounted(fetchDetail)
 
         <template #footer>
           <el-button @click="versionDetailVisible = false">关闭</el-button>
+          <el-button
+            v-if="canRestoreVersion && selectedVersion"
+            type="warning"
+            :loading="restoringVersion"
+            @click="handleRestoreVersion(selectedVersion)"
+          >
+            恢复到此版本
+          </el-button>
         </template>
       </el-dialog>
 

@@ -1,8 +1,10 @@
 import { createApp } from 'vue'
 import { createPinia } from 'pinia'
-import ElementPlus from 'element-plus'
-import zhCn from 'element-plus/es/locale/lang/zh-cn'
-import 'element-plus/dist/index.css'
+import { ElLoading } from 'element-plus'
+import 'element-plus/es/components/base/style/css'
+import 'element-plus/es/components/message/style/css'
+import 'element-plus/es/components/message-box/style/css'
+import 'element-plus/es/components/loading/style/css'
 
 import App from './App.vue'
 import router from './router'
@@ -12,7 +14,7 @@ const app = createApp(App)
 
 app.use(createPinia())
 app.use(router)
-// 统一中文界面（开发档案 9.1：统一使用中文界面）
-app.use(ElementPlus, { locale: zhCn })
+// 注册 v-loading 指令；其余 Element Plus 组件与样式均通过 unplugin 按需自动引入
+app.use(ElLoading)
 
 app.mount('#app')

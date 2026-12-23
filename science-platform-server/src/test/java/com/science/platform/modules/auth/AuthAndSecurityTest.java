@@ -2,6 +2,7 @@ package com.science.platform.modules.auth;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.science.platform.modules.auth.service.LoginRateLimiter;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,6 +37,9 @@ class AuthAndSecurityTest {
 
     @Autowired
     private ObjectMapper objectMapper;
+
+    @Autowired
+    private LoginRateLimiter loginRateLimiter;
 
     private String login(String username, String password) throws Exception {
         String payload = objectMapper.writeValueAsString(
@@ -198,5 +202,56 @@ class AuthAndSecurityTest {
 
         String raw = result.getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertTrue(!raw.contains("token"), "失败响应里不应出现任何令牌字样");
+    }
+
+    @Test
+    @DisplayName("同一账号连续 5 次密码错误触发 429 限流，清理或登录成功后重置计数")
+    void loginRateLimiterBlocksAfterFiveFailures() throws Exception {
+        String testUser = "lock" + (System.nanoTime() % 100000000L);
+        try {
+            // 先注册一个独立测试账号，避免影响其他测试用例
+            String regBody = objectMapper.writeValueAsString(java.util.Map.of(
+                    "username", testUser,
+                    "password", "pass1234",
+                    "nickname", "限流测试员"));
+            mockMvc.perform(post("/api/v1/auth/register")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(regBody))
+                    .andExpect(status().isOk());
+
+            String wrongLogin = objectMapper.writeValueAsString(java.util.Map.of(
+                    "username", testUser,
+                    "password", "wrongpass"));
+
+            // 前 5 次密码错误均返回 401
+            for (int i = 0; i < LoginRateLimiter.MAX_FAILED_ATTEMPTS; i++) {
+                mockMvc.perform(post("/api/v1/auth/login")
+                                .contentType(MediaType.APPLICATION_JSON)
+                                .content(wrongLogin))
+                        .andExpect(status().isUnauthorized());
+            }
+
+            // 第 6 次触发 429 限流
+            mockMvc.perform(post("/api/v1/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(wrongLogin))
+                    .andExpect(status().isTooManyRequests())
+                    .andExpect(jsonPath("$.code").value(429))
+                    .andExpect(jsonPath("$.message").value(
+                            org.hamcrest.Matchers.containsString("密码连续错误次数过多")));
+
+            // 清理窗口后，正确密码可以正常登录且不再受限
+            loginRateLimiter.clear(testUser);
+            String okLogin = objectMapper.writeValueAsString(java.util.Map.of(
+                    "username", testUser,
+                    "password", "pass1234"));
+            mockMvc.perform(post("/api/v1/auth/login")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(okLogin))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.token").isNotEmpty());
+        } finally {
+            loginRateLimiter.clear(testUser);
+        }
     }
 }

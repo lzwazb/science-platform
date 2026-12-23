@@ -57,13 +57,14 @@ public class AdminCommentService {
     /**
      * 后台评论分页。
      *
-     * @param targetType 目标类型，ARTICLE / WORK，为空不筛选
-     * @param targetId   目标 ID，为空不筛选
-     * @param status     状态，VISIBLE / HIDDEN / DELETED，为空返回全部
-     * @param keyword    评论内容关键词，为空不筛选
+     * @param targetType    目标类型，ARTICLE / WORK，为空不筛选
+     * @param targetId      目标 ID，为空不筛选
+     * @param status        状态，VISIBLE / HIDDEN / DELETED，为空返回全部
+     * @param keyword       评论内容关键词，为空不筛选
+     * @param authorKeyword 评论者昵称或用户名关键词，为空不筛选
      */
     public IPage<AdminCommentVO> pageAll(long page, long size, String targetType, Long targetId,
-                                         String status, String keyword) {
+                                         String status, String keyword, String authorKeyword) {
         LambdaQueryWrapper<InteractionComment> wrapper = new LambdaQueryWrapper<>();
         if (StringUtils.hasText(targetType)) {
             String type = targetType.trim().toUpperCase(Locale.ROOT);
@@ -80,6 +81,20 @@ public class AdminCommentService {
         }
         if (StringUtils.hasText(keyword)) {
             wrapper.like(InteractionComment::getContent, keyword.trim());
+        }
+        if (StringUtils.hasText(authorKeyword)) {
+            String kw = authorKeyword.trim();
+            List<Long> matchedUserIds = sysUserMapper.selectList(
+                            new LambdaQueryWrapper<SysUser>()
+                                    .select(SysUser::getId)
+                                    .and(q -> q.like(SysUser::getNickname, kw).or().like(SysUser::getUsername, kw)))
+                    .stream()
+                    .map(SysUser::getId)
+                    .toList();
+            if (matchedUserIds.isEmpty()) {
+                return new Page<>(page, size, 0);
+            }
+            wrapper.in(InteractionComment::getUserId, matchedUserIds);
         }
         // 新评论在前，方便发现最新违规内容
         wrapper.orderByDesc(InteractionComment::getCreatedAt)

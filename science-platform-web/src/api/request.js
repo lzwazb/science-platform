@@ -66,6 +66,8 @@ request.interceptors.response.use(
       message = serverMessage || '没有权限执行该操作'
     } else if (status === 404) {
       message = serverMessage || '请求的资源不存在'
+    } else if (status === 429) {
+      message = serverMessage || '操作过于频繁，请稍后再试'
     } else if (status >= 500) {
       message = serverMessage || '服务端异常，请稍后重试'
     } else if (error.code === 'ECONNABORTED') {

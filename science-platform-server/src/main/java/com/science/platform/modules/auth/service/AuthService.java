@@ -47,19 +47,22 @@ public class AuthService {
     private final UserService userService;
     private final PasswordEncoder passwordEncoder;
     private final JwtTokenProvider tokenProvider;
+    private final LoginRateLimiter loginRateLimiter;
 
     public AuthService(SysUserMapper sysUserMapper,
                        SysRoleMapper sysRoleMapper,
                        SysUserRoleMapper sysUserRoleMapper,
                        UserService userService,
                        PasswordEncoder passwordEncoder,
-                       JwtTokenProvider tokenProvider) {
+                       JwtTokenProvider tokenProvider,
+                       LoginRateLimiter loginRateLimiter) {
         this.sysUserMapper = sysUserMapper;
         this.sysRoleMapper = sysRoleMapper;
         this.sysUserRoleMapper = sysUserRoleMapper;
         this.userService = userService;
         this.passwordEncoder = passwordEncoder;
         this.tokenProvider = tokenProvider;
+        this.loginRateLimiter = loginRateLimiter;
     }
 
     /**
@@ -113,11 +116,13 @@ public class AuthService {
      */
     public LoginResponse login(LoginRequest request) {
         String username = request.getUsername().trim();
+        loginRateLimiter.checkAllowed(username);
 
         SysUser user = sysUserMapper.selectOne(
                 new LambdaQueryWrapper<SysUser>().eq(SysUser::getUsername, username));
 
         if (user == null || !passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
+            loginRateLimiter.recordFailure(username);
             // 两种失败原因合并为同一提示，避免被用来枚举账号
             log.info("登录失败（账号或密码不匹配）: username={}", username);
             throw new BusinessException(401, "用户名或密码错误");
@@ -126,6 +131,8 @@ public class AuthService {
         if (!STATUS_ACTIVE.equals(user.getStatus())) {
             throw new BusinessException(403, "账号已被禁用，请联系管理员");
         }
+
+        loginRateLimiter.recordSuccess(username);
 
         List<String> roles = sysUserMapper.selectRoleCodesByUserId(user.getId());
         String token = tokenProvider.generateToken(user.getId(), user.getUsername(), roles);
