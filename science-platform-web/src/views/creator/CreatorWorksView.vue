@@ -387,7 +387,7 @@ onMounted(() => {
           <ImageUploader
             v-model="form.coverUrl"
             scene="cover"
-            placeholder="上传封面图片或填写地址，例如 /images/works/dna-score.svg"
+            placeholder="上传封面图片或填写地址，例如 /images/works/dna-score.jpg"
           />
         </el-form-item>
         <el-form-item label="所属学科" prop="knowledgeCategoryId">

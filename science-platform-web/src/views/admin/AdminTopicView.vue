@@ -223,7 +223,7 @@ onMounted(fetchRows)
           />
         </el-form-item>
         <el-form-item label="封面" prop="coverUrl">
-          <el-input v-model="form.coverUrl" placeholder="图片地址，例如 /images/topics/stars.svg" />
+          <el-input v-model="form.coverUrl" placeholder="图片地址，例如 /images/topics/stars.jpg" />
         </el-form-item>
         <el-form-item label="排序" prop="sortOrder">
           <el-input-number v-model="form.sortOrder" :min="0" :max="999" />
