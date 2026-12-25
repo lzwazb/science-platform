@@ -7,12 +7,22 @@ import com.science.platform.modules.event.entity.CreativeEvent;
 import com.science.platform.modules.event.mapper.CreativeEventMapper;
 import com.science.platform.modules.knowledge.entity.ScienceArticle;
 import com.science.platform.modules.knowledge.mapper.ScienceArticleMapper;
+import com.science.platform.modules.system.vo.ContributorRankVO;
 import com.science.platform.modules.system.vo.SiteStatsVO;
+import com.science.platform.modules.user.entity.SysUser;
+import com.science.platform.modules.user.mapper.SysUserMapper;
 import com.science.platform.modules.work.entity.CreatorWork;
 import com.science.platform.modules.work.mapper.CreatorWorkMapper;
 import org.springframework.stereotype.Service;
 
+import java.time.LocalDateTime;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -24,19 +34,25 @@ import java.util.stream.Collectors;
 @Service
 public class SiteStatsService {
 
+    private static final int DEFAULT_CONTRIBUTOR_LIMIT = 5;
+    private static final int MAX_CONTRIBUTOR_LIMIT = 20;
+
     private final ScienceArticleMapper articleMapper;
     private final CreatorWorkMapper workMapper;
     private final CreativeEventMapper eventMapper;
     private final KnowledgeContributionMapper contributionMapper;
+    private final SysUserMapper sysUserMapper;
 
     public SiteStatsService(ScienceArticleMapper articleMapper,
                             CreatorWorkMapper workMapper,
                             CreativeEventMapper eventMapper,
-                            KnowledgeContributionMapper contributionMapper) {
+                            KnowledgeContributionMapper contributionMapper,
+                            SysUserMapper sysUserMapper) {
         this.articleMapper = articleMapper;
         this.workMapper = workMapper;
         this.eventMapper = eventMapper;
         this.contributionMapper = contributionMapper;
+        this.sysUserMapper = sysUserMapper;
     }
 
     /**
@@ -74,5 +90,65 @@ public class SiteStatsService {
         vo.setCreatorCount(creatorIds.size());
 
         return vo;
+    }
+
+    /**
+     * 知识共创贡献榜：按已采纳的知识建议条数倒序统计活跃共创者。
+     *
+     * @param limit 返回条数，自动限制在 1..20 之间
+     */
+    public List<ContributorRankVO> listTopContributors(Integer limit) {
+        int safeLimit = limit == null ? DEFAULT_CONTRIBUTOR_LIMIT
+                : Math.max(1, Math.min(limit, MAX_CONTRIBUTOR_LIMIT));
+
+        List<KnowledgeContribution> approved = contributionMapper.selectList(
+                new LambdaQueryWrapper<KnowledgeContribution>()
+                        .eq(KnowledgeContribution::getStatus, "APPROVED")
+                        .select(KnowledgeContribution::getSubmitterId,
+                                KnowledgeContribution::getReviewedAt,
+                                KnowledgeContribution::getCreatedAt));
+        if (approved.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        Map<Long, List<KnowledgeContribution>> grouped = approved.stream()
+                .filter(c -> c.getSubmitterId() != null)
+                .collect(Collectors.groupingBy(KnowledgeContribution::getSubmitterId));
+        if (grouped.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        Map<Long, SysUser> users = sysUserMapper.selectBatchIds(grouped.keySet()).stream()
+                .collect(Collectors.toMap(SysUser::getId, Function.identity()));
+
+        return grouped.entrySet().stream()
+                .map(entry -> {
+                    Long userId = entry.getKey();
+                    SysUser user = users.get(userId);
+                    if (user == null) {
+                        return null;
+                    }
+                    List<KnowledgeContribution> list = entry.getValue();
+                    LocalDateTime latestAdoptedAt = list.stream()
+                            .map(c -> c.getReviewedAt() != null ? c.getReviewedAt() : c.getCreatedAt())
+                            .filter(Objects::nonNull)
+                            .max(LocalDateTime::compareTo)
+                            .orElse(null);
+
+                    ContributorRankVO vo = new ContributorRankVO();
+                    vo.setUserId(userId);
+                    vo.setNickname(user.getNickname());
+                    vo.setBio(user.getBio());
+                    vo.setAdoptedCount(list.size());
+                    vo.setLatestAdoptedAt(latestAdoptedAt);
+                    return vo;
+                })
+                .filter(Objects::nonNull)
+                .sorted(Comparator.comparing(ContributorRankVO::getAdoptedCount, Comparator.reverseOrder())
+                        .thenComparing(ContributorRankVO::getLatestAdoptedAt,
+                                Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(ContributorRankVO::getUserId))
+                .limit(safeLimit)
+                .toList();
     }
 }

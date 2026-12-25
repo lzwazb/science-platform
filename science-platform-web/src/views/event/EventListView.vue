@@ -73,7 +73,7 @@ onMounted(fetchEvents)
         <h2>当前没有进行中的活动</h2>
         <p>
           活动由管理员按学期发起，公告会同步在首页发布。等下一次征集开始时，
-          你可以把自己创作的图文、漫画或短视频投进去。
+          你可以把自己创作的图文、海报、漫画或科普故事投进去。
         </p>
         <div class="events-empty__actions">
           <RouterLink to="/knowledge">

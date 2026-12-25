@@ -38,6 +38,8 @@ public class ArticleDetailVO {
 
     private Integer viewCount;
 
+    private Integer shareCount;
+
     private Integer versionNo;
 
     private LocalDateTime createdAt;
@@ -49,4 +51,10 @@ public class ArticleDetailVO {
 
     /** 关联的已发布创意作品（阶段 5 起填充，体现「知识与作品关联」） */
     private List<com.science.platform.modules.work.vo.WorkBriefVO> works;
+
+    /** 本文章已被采纳的知识共创建议总数 */
+    private Integer adoptedContributionCount;
+
+    /** 共同修订者名单（按采纳次数与最近采纳时间排序） */
+    private List<ArticleContributorVO> contributors;
 }

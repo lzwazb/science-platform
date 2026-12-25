@@ -45,7 +45,7 @@ public class WorkQueryService {
     private final SysUserMapper sysUserMapper;
 
     public WorkQueryService(CreatorWorkMapper workMapper,
-                                            ScienceArticleMapper articleMapper,
+                            ScienceArticleMapper articleMapper,
                             ScienceCategoryMapper categoryMapper,
                             SysUserMapper sysUserMapper) {
         this.workMapper = workMapper;
@@ -55,14 +55,7 @@ public class WorkQueryService {
     }
 
     /**
-     * 公开作品分页。
-     *
-     * @param page                页码
-     * @param size                每页条数
-     * @param categoryId          形态分类筛选（WORK 类型）
-     * @param knowledgeCategoryId 学科筛选（ARTICLE 类型）
-     * @param creatorId           作者筛选
-     * @param keyword             关键词，匹配标题或简介
+     * 公开作品分页（默认按审核通过时间倒序）。
      */
     public IPage<WorkListItemVO> pagePublished(long page,
                                                long size,
@@ -70,6 +63,27 @@ public class WorkQueryService {
                                                Long knowledgeCategoryId,
                                                Long creatorId,
                                                String keyword) {
+        return pagePublished(page, size, categoryId, knowledgeCategoryId, creatorId, keyword, "latest");
+    }
+
+    /**
+     * 公开作品分页，支持最新与热门传播排序（latest / hot）。
+     *
+     * @param page                页码
+     * @param size                每页条数
+     * @param categoryId          形态分类筛选（WORK 类型）
+     * @param knowledgeCategoryId 学科筛选（ARTICLE 类型）
+     * @param creatorId           作者筛选
+     * @param keyword             关键词，匹配标题或简介
+     * @param sortBy              排序：latest（默认）/ hot（按浏览量与分享热度倒序）
+     */
+    public IPage<WorkListItemVO> pagePublished(long page,
+                                               long size,
+                                               Long categoryId,
+                                               Long knowledgeCategoryId,
+                                               Long creatorId,
+                                               String keyword,
+                                               String sortBy) {
         LambdaQueryWrapper<CreatorWork> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(CreatorWork::getStatus, STATUS_PUBLISHED);
 
@@ -88,7 +102,14 @@ public class WorkQueryService {
                     .or()
                     .like(CreatorWork::getDescription, escaped));
         }
-        wrapper.orderByDesc(CreatorWork::getReviewedAt).orderByDesc(CreatorWork::getId);
+
+        if ("hot".equalsIgnoreCase(sortBy)) {
+            wrapper.orderByDesc(CreatorWork::getViewCount)
+                    .orderByDesc(CreatorWork::getShareCount)
+                    .orderByDesc(CreatorWork::getId);
+        } else {
+            wrapper.orderByDesc(CreatorWork::getReviewedAt).orderByDesc(CreatorWork::getId);
+        }
 
         Page<CreatorWork> result = workMapper.selectPage(new Page<>(page, size), wrapper);
         Page<WorkListItemVO> voPage = new Page<>(result.getCurrent(), result.getSize(), result.getTotal());
@@ -197,10 +218,7 @@ public class WorkQueryService {
     }
 
     /**
-     * 查询同一知识分类下的其它已发布作品。
-     *
-     * <p>作品不再挂到具体文章上，改为归属学科分类。文章详情页的「相关作品」
-     * 因此改成「同分类作品」：同一领域里，读了文章的人可能也想看别人的再创作。</p>
+     * 查询同一知识分类下的其它已发布科普文章。
      */
     public List<ArticleBriefVO> findArticlesByCategory(Long knowledgeCategoryId) {
         if (knowledgeCategoryId == null) {
@@ -231,9 +249,6 @@ public class WorkQueryService {
         }).toList();
     }
 
-    /**
-     * 批量取文章作者昵称。
-     */
     private Map<Long, String> authorNameMapOfArticles(List<ScienceArticle> articles) {
         Set<Long> authorIds = articles.stream()
                 .map(ScienceArticle::getAuthorId)
@@ -263,7 +278,7 @@ public class WorkQueryService {
     }
 
     /**
-     * 批量转列表项：分类名、作者名、关联文章一次补齐。
+     * 批量转列表项：分类名、作者名一次补齐。
      */
     public List<WorkListItemVO> toListItems(List<CreatorWork> works) {
         if (works == null || works.isEmpty()) {
@@ -285,6 +300,7 @@ public class WorkQueryService {
             vo.setCreatorName(creatorNames.get(work.getCreatorId()));
             vo.setStatus(work.getStatus());
             vo.setViewCount(work.getViewCount());
+            vo.setShareCount(work.getShareCount() == null ? 0 : work.getShareCount());
             vo.setReviewComment(work.getReviewComment());
             vo.setReviewedAt(work.getReviewedAt());
             vo.setCreatedAt(work.getCreatedAt());
@@ -296,7 +312,6 @@ public class WorkQueryService {
         }).toList();
     }
 
-    /** 取知识分类名，未关联或已删除时返回 null */
     private String knowledgeCategoryNameOf(Long knowledgeCategoryId) {
         if (knowledgeCategoryId == null) {
             return null;
@@ -318,6 +333,7 @@ public class WorkQueryService {
         vo.setReviewComment(work.getReviewComment());
         vo.setReviewedAt(work.getReviewedAt());
         vo.setViewCount(work.getViewCount());
+        vo.setShareCount(work.getShareCount() == null ? 0 : work.getShareCount());
         vo.setCreatedAt(work.getCreatedAt());
         vo.setUpdatedAt(work.getUpdatedAt());
 
@@ -372,9 +388,6 @@ public class WorkQueryService {
                 .collect(Collectors.toMap(SysUser::getId, SysUser::getNickname));
     }
 
-    /**
-     * 转义 LIKE 通配符，与文章搜索保持一致的行为。
-     */
     static String escapeLike(String keyword) {
         return keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }

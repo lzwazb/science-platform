@@ -41,6 +41,8 @@ public class ScienceArticle {
 
     private Integer viewCount;
 
+    private Integer shareCount;
+
     private Integer versionNo;
 
     @TableField(fill = FieldFill.INSERT)

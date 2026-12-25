@@ -277,14 +277,49 @@ onMounted(fetchDetail)
             <span>第 {{ article.versionNo }} 版</span>
             <span>{{ (article.publishedAt || '').slice(0, 10) }}</span>
             <span>阅读 {{ article.viewCount }}</span>
+            <span>分享 {{ article.shareCount ?? 0 }}</span>
           </div>
 
           <h1 class="article-head__title">{{ article.title }}</h1>
           <p v-if="article.summary" class="article-head__summary">{{ article.summary }}</p>
 
           <div class="article-head__author">
-            <el-avatar :size="30">{{ (article.authorName || '?').charAt(0) }}</el-avatar>
-            <span>{{ article.authorName }}</span>
+            <div class="article-head__writer">
+              <el-avatar :size="30">{{ (article.authorName || '?').charAt(0) }}</el-avatar>
+              <span>{{ article.authorName }}</span>
+              <span class="article-head__role">主笔</span>
+            </div>
+
+            <button
+              v-if="article.adoptedContributionCount > 0"
+              type="button"
+              class="article-cocreate"
+              title="点击查看历次共创修订记录与版本对比"
+              @click="openVersions"
+            >
+              <span class="article-cocreate__badge">
+                已获 {{ article.adoptedContributionCount }} 次读者共创修订
+              </span>
+              <span v-if="article.contributors?.length" class="article-cocreate__names">
+                共同修订：{{
+                  article.contributors
+                    .slice(0, 3)
+                    .map((c) => c.nickname)
+                    .join('、')
+                }}<template v-if="article.contributors.length > 3">
+                  等 {{ article.contributors.length }} 人
+                </template>
+              </span>
+            </button>
+
+            <button
+              v-else
+              type="button"
+              class="article-cocreate-invite"
+              @click="openContribute"
+            >
+              欢迎参与知识共创 · 提交纠错 / 补充 →
+            </button>
           </div>
         </header>
 
@@ -321,8 +356,15 @@ onMounted(fetchDetail)
             ref="interactionBarRef"
             target-type="ARTICLE"
             :target-id="article.id"
+            :title="article.title"
+            :summary="article.summary"
+            :cover-url="article.coverUrl"
+            :category="article.categoryName"
+            :author="article.authorName"
+            :badge-text="article.versionNo ? `科普文章 · 第 ${article.versionNo} 版` : '科普文章'"
             class="article-interaction"
             @comment-count-change="(n) => (commentCount = n)"
+            @share-count-change="(n) => { if (article) article.shareCount = n }"
           />
 
           <p class="article-foot__note">
@@ -576,7 +618,7 @@ onMounted(fetchDetail)
 
         <el-empty
           v-if="!article.works?.length"
-          description="还没有创作者为这篇文章创作作品"
+          description="该学科下暂无已发布的创意作品"
           :image-size="80"
         />
 
@@ -686,12 +728,74 @@ onMounted(fetchDetail)
 
 .article-head__author {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 10px;
+  justify-content: space-between;
+  gap: 12px;
   padding-top: 16px;
   border-top: 1px solid var(--sp-border);
   font-size: 13px;
   color: var(--sp-text-muted);
+}
+
+.article-head__writer {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.article-head__role {
+  padding: 1px 6px;
+  border-radius: 3px;
+  background: var(--sp-bg-warm);
+  color: var(--sp-text-faint);
+  font-size: 11px;
+}
+
+.article-cocreate {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 11px;
+  border: 1px solid rgba(20, 89, 92, 0.22);
+  border-radius: 999px;
+  background: var(--sp-primary-softer);
+  color: var(--sp-primary-dark);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background var(--sp-transition), border-color var(--sp-transition);
+}
+
+.article-cocreate:hover {
+  background: var(--sp-primary-soft);
+  border-color: rgba(20, 89, 92, 0.4);
+}
+
+.article-cocreate__badge {
+  font-weight: 600;
+}
+
+.article-cocreate__names {
+  color: var(--sp-text-muted);
+  border-left: 1px solid rgba(20, 89, 92, 0.2);
+  padding-left: 8px;
+}
+
+.article-cocreate-invite {
+  padding: 4px 10px;
+  border: 1px dashed var(--sp-border-strong);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--sp-primary);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background var(--sp-transition), border-color var(--sp-transition);
+}
+
+.article-cocreate-invite:hover {
+  background: var(--sp-primary-softer);
+  border-color: var(--sp-primary);
 }
 
 .article-cover {

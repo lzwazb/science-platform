@@ -48,4 +48,12 @@ public interface ScienceArticleMapper extends BaseMapper<ScienceArticle> {
             + "SET view_count = view_count + 1, updated_at = updated_at "
             + "WHERE id = #{id} AND deleted = 0")
     int increaseViewCount(@Param("id") Long id);
+
+    /**
+     * 分享传播次数原子自增（同样不污染 updated_at）。
+     */
+    @Update("UPDATE science_article "
+            + "SET share_count = share_count + 1, updated_at = updated_at "
+            + "WHERE id = #{id} AND deleted = 0")
+    int increaseShareCount(@Param("id") Long id);
 }

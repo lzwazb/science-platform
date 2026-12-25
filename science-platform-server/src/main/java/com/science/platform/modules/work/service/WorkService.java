@@ -209,7 +209,7 @@ public class WorkService {
      * 校验所选的「知识分类」。
      *
      * <p>允许为空（作品不归属任何学科）；非空时必须是知识库分类（type = ARTICLE），
-     * 不能拿作品形态分类（图文 / 海报 / 漫画 / 短视频）混进来。</p>
+     * 不能拿作品形态分类（图文 / 海报 / 漫画 / 科普故事）混进来。</p>
      */
     private void validateKnowledgeCategory(Long knowledgeCategoryId) {
         if (knowledgeCategoryId == null) {
@@ -227,7 +227,7 @@ public class WorkService {
     /**
      * 校验作品形态分类。
      *
-     * <p>必填：作品到底是图文、海报、漫画还是短视频，是它在广场上被理解的第一层信息，
+     * <p>必填：作品到底是图文、海报、漫画还是科普故事，是它在广场上被理解的第一层信息，
      * 留空会让列表卡片出现「无形态」的空标签。</p>
      */
     private void validateCategory(Long categoryId) {

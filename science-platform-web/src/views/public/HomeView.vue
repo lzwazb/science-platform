@@ -2,7 +2,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { getHealth } from '@/api/health'
-import { getSiteStats } from '@/api/system'
+import { getSiteContributors, getSiteStats } from '@/api/system'
 import { useSiteStore } from '@/stores/site'
 import { listArticles } from '@/api/article'
 import { listWorks } from '@/api/work'
@@ -32,6 +32,7 @@ const site = computed(() => ({
 const articles = ref([])
 const works = ref([])
 const events = ref([])
+const contributors = ref([])
 const contentLoading = ref(true)
 const brokenCovers = reactive({})
 
@@ -53,6 +54,14 @@ async function loadStats() {
     stats.value = await getSiteStats()
   } catch {
     stats.value = null
+  }
+}
+
+async function loadContributors() {
+  try {
+    contributors.value = (await getSiteContributors(5)) || []
+  } catch {
+    contributors.value = []
   }
 }
 
@@ -178,6 +187,7 @@ function formatDate(value) {
 
 onMounted(() => {
   loadStats()
+  loadContributors()
   loadContent()
   loadHealth()
 })
@@ -467,6 +477,34 @@ onMounted(() => {
           <div class="side-panel__foot">
             <RouterLink to="/topics" class="side-cta">按专题探索科普 →</RouterLink>
           </div>
+        </section>
+
+        <!-- 知识共创贡献榜 -->
+        <section class="side-panel">
+          <div class="side-panel__head">
+            <h2>知识共创贡献榜</h2>
+            <span class="side-hint">按已采纳计</span>
+          </div>
+
+          <ol v-if="contributors.length" class="side-rank">
+            <li v-for="(item, idx) in contributors" :key="item.userId" class="side-rank__item">
+              <span class="side-rank__no" :class="{ 'side-rank__no--top': idx === 0 }">
+                {{ String(idx + 1).padStart(2, '0') }}
+              </span>
+              <span class="side-rank__avatar" aria-hidden="true">
+                {{ (item.nickname || '共').charAt(0) }}
+              </span>
+              <div class="side-rank__info">
+                <strong>{{ item.nickname }}</strong>
+                <p>{{ item.bio || '热心参与科普知识核验与补充' }}</p>
+              </div>
+              <span class="side-rank__count">采纳 {{ item.adoptedCount }}</span>
+            </li>
+          </ol>
+
+          <p v-else class="side-empty">
+            暂无已采纳记录，前往<RouterLink to="/knowledge" class="more-link">知识库</RouterLink>提交首条共创建议。
+          </p>
         </section>
 
         <!-- 编辑部公告 -->
@@ -1260,6 +1298,84 @@ onMounted(() => {
 .side-cta:hover {
   background: var(--sp-primary);
   color: #fff;
+}
+
+/* 知识共创贡献榜 */
+.side-rank {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.side-rank__item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+
+.side-rank__no {
+  flex-shrink: 0;
+  width: 20px;
+  font-family: var(--sp-font-display-num);
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--sp-text-faint);
+}
+
+.side-rank__no--top {
+  color: var(--sp-accent);
+}
+
+.side-rank__avatar {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--sp-primary-soft);
+  color: var(--sp-primary-dark);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.side-rank__info {
+  flex: 1;
+  min-width: 0;
+}
+
+.side-rank__info strong {
+  display: block;
+  font-size: 13px;
+  color: var(--sp-text-strong);
+  line-height: 1.3;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.side-rank__info p {
+  margin: 2px 0 0;
+  font-size: 11.5px;
+  color: var(--sp-text-faint);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.side-rank__count {
+  flex-shrink: 0;
+  padding: 2px 7px;
+  border-radius: 3px;
+  background: var(--sp-accent-soft);
+  color: var(--sp-accent-dark);
+  font-family: var(--sp-font-mono);
+  font-size: 11px;
+  font-weight: 600;
 }
 
 /* 公告 */

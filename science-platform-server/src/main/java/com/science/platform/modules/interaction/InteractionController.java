@@ -79,6 +79,15 @@ public class InteractionController {
     }
 
     /**
+     * 记录分享传播（游客与登录用户均可触发，原子递增分享次数）。
+     */
+    @PostMapping("/share")
+    public ApiResponse<Map<String, Object>> share(@Valid @RequestBody InteractionRequest request) {
+        long count = interactionService.share(request.getTargetType(), request.getTargetId());
+        return ApiResponse.success("已记录分享传播", Map.of("shareCount", count));
+    }
+
+    /**
      * 查询某目标的互动状态与计数，游客可访问。
      */
     @GetMapping("/status")

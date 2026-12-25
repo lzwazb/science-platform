@@ -85,8 +85,14 @@ class KnowledgeApiTest {
                 .andExpect(jsonPath("$.data.total").value(1))
                 .andExpect(jsonPath("$.data.records[0].title").value("DNA 双螺旋：生命如何储存信息"));
 
-        // 未转义时 "%" 会匹配全部 8 篇；转义后应命中 0 篇
+        // 未转义时 "%" 会匹配全部 8 篇；转义后只命中正文里真正含字面 "%"（1.5%）的文章 3
         mockMvc.perform(get("/api/v1/articles/search").param("keyword", "%"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.records[0].id").value(3));
+
+        // 连续两个 "%" 若未转义同样会匹配全部 8 篇；转义后命中 0 篇
+        mockMvc.perform(get("/api/v1/articles/search").param("keyword", "%%"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.total").value(0));
     }
@@ -313,5 +319,63 @@ class KnowledgeApiTest {
         assertTrue(publishedId != draftId, "已发布文章与草稿应为不同记录");
         String raw = searchRes.getResponse().getContentAsString(StandardCharsets.UTF_8);
         assertFalse(raw.contains("【测试】正文检索草稿"), "公开搜索不应泄露草稿文章");
+    }
+
+    @Test
+    @DisplayName("文章详情返回已采纳共同修订者名单，不混入待审核或已驳回建议")
+    void articleDetailIncludesApprovedContributorsOnly() throws Exception {
+        // 演示数据中文章 3（DNA 双螺旋）有 1 条已采纳贡献（提交者为 creator01 / 星野科普）
+        MvcResult revisedRes = mockMvc.perform(get("/api/v1/articles/3"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.adoptedContributionCount").value(1))
+                .andExpect(jsonPath("$.data.contributors.length()").value(1))
+                .andExpect(jsonPath("$.data.contributors[0].userId").value(4))
+                .andExpect(jsonPath("$.data.contributors[0].nickname").value("星野科普"))
+                .andExpect(jsonPath("$.data.contributors[0].adoptedCount").value(1))
+                .andReturn();
+        assertTrue(readJson(revisedRes).path("data").path("contributors").get(0).hasNonNull("lastAdoptedAt"));
+
+        // 演示数据中文章 1 只有待审核贡献，不应计入共同修订者
+        mockMvc.perform(get("/api/v1/articles/1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.adoptedContributionCount").value(0))
+                .andExpect(jsonPath("$.data.contributors.length()").value(0));
+    }
+
+    @Test
+    @DisplayName("知识共创贡献榜对游客公开，按已采纳条数聚合排行")
+    void siteContributorsLeaderboardPublicAndRanked() throws Exception {
+        MvcResult res = mockMvc.perform(get("/api/v1/site/contributors").param("limit", "5"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode list = readJson(res).path("data");
+        assertTrue(list.isArray() && list.size() >= 1, "至少包含演示数据中的已采纳贡献者");
+        assertEquals("星野科普", list.get(0).path("nickname").asText());
+        assertTrue(list.get(0).path("adoptedCount").asInt() >= 1);
+
+        // 越界 limit 自动收敛，不抛错
+        mockMvc.perform(get("/api/v1/site/contributors").param("limit", "999"))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    @DisplayName("科普文章列表支持按热门传播（sortBy=hot）排序")
+    void articleListSupportsHotSorting() throws Exception {
+        MvcResult res = mockMvc.perform(get("/api/v1/articles")
+                        .param("page", "1")
+                        .param("size", "5")
+                        .param("sortBy", "hot"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode records = readJson(res).path("data").path("records");
+        assertTrue(records.size() >= 2);
+        long prevViews = Long.MAX_VALUE;
+        for (JsonNode item : records) {
+            long views = item.path("viewCount").asLong();
+            assertTrue(views <= prevViews, "热门排序应按阅读量非递增排列");
+            prevViews = views;
+        }
     }
 }

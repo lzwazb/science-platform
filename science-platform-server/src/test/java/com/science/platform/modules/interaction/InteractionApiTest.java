@@ -472,4 +472,49 @@ class InteractionApiTest {
         }
         assertTrue(found, "处理内容反馈后应向提交人发送包含处理说明的 SYSTEM 通知");
     }
+
+    @Test
+    @DisplayName("游客与登录用户均可记录文章与作品的分享传播次数，不存在目标返回 404")
+    void shareCountIncrementsForPublicTargetsAndRejectsMissing() throws Exception {
+        MvcResult beforeStatus = mockMvc.perform(get("/api/v1/interactions/status")
+                        .param("targetType", "ARTICLE")
+                        .param("targetId", String.valueOf(ARTICLE_ID)))
+                .andExpect(status().isOk())
+                .andReturn();
+        long beforeArticleShares = readJson(beforeStatus).path("data").path("shareCount").asLong();
+
+        // 游客分享文章
+        mockMvc.perform(post("/api/v1/interactions/share")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(likeBody(ARTICLE_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.shareCount").value(beforeArticleShares + 1));
+
+        // 互动状态接口同步体现最新 shareCount
+        mockMvc.perform(get("/api/v1/interactions/status")
+                        .param("targetType", "ARTICLE")
+                        .param("targetId", String.valueOf(ARTICLE_ID)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.shareCount").value(beforeArticleShares + 1));
+
+        // 游客分享已发布作品
+        MvcResult beforeWorkStatus = mockMvc.perform(get("/api/v1/interactions/status")
+                        .param("targetType", "WORK")
+                        .param("targetId", "1"))
+                .andExpect(status().isOk())
+                .andReturn();
+        long beforeWorkShares = readJson(beforeWorkStatus).path("data").path("shareCount").asLong();
+
+        mockMvc.perform(post("/api/v1/interactions/share")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"targetType\":\"WORK\",\"targetId\":1}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.shareCount").value(beforeWorkShares + 1));
+
+        // 不存在的目标应返回 404
+        mockMvc.perform(post("/api/v1/interactions/share")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(likeBody(999999L)))
+                .andExpect(status().isNotFound());
+    }
 }

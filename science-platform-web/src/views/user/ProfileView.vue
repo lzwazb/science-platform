@@ -343,7 +343,7 @@ onMounted(async () => {
           <EmptyGuide
             v-if="works.length === 0"
             title="还没有作品"
-            description="任何登录用户都可以创作。把科普知识做成图文、海报、漫画或短视频，提交审核通过后就会出现在作品广场。"
+            description="任何登录用户都可以创作。把科普知识做成图文、海报、漫画或科普故事，提交审核通过后就会出现在作品广场。"
             action-text="去创作者中心"
             action-to="/creator/works"
           />

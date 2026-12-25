@@ -630,4 +630,24 @@ class WorkApiTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.message").value("只有已下架的作品可以重新上架"));
     }
+
+    @Test
+    @DisplayName("创意作品列表支持按热门传播（sortBy=hot）排序")
+    void workListSupportsHotSorting() throws Exception {
+        MvcResult res = mockMvc.perform(get("/api/v1/works")
+                        .param("page", "1")
+                        .param("size", "6")
+                        .param("sortBy", "hot"))
+                .andExpect(status().isOk())
+                .andReturn();
+
+        JsonNode records = readJson(res).path("data").path("records");
+        assertTrue(records.size() >= 2);
+        long prevViews = Long.MAX_VALUE;
+        for (JsonNode item : records) {
+            long views = item.path("viewCount").asLong();
+            assertTrue(views <= prevViews, "热门排序应按浏览量非递增排列");
+            prevViews = views;
+        }
+    }
 }

@@ -102,7 +102,7 @@ function handlePageChange(p) {
 
 async function fetchOptions() {
   try {
-    // 作品形态分类（图文 / 海报 / 漫画 / 短视频）与知识分类（学科）是两套：
+    // 作品形态分类（图文 / 海报 / 漫画 / 科普故事）与知识分类（学科）是两套：
     // 前者是必填的作品形态，后者是选填的学科归属，一起并发取回
     const [cats, knowledgeCats] = await Promise.all([
       listCategories({ type: 'WORK' }),
@@ -252,7 +252,7 @@ onMounted(() => {
       <EmptyGuide
         v-if="!loading && rows.length === 0"
         title="还没有创作过作品"
-        description="把科普知识做成图文、海报、漫画或短视频。保存后是草稿，提交审核通过就会出现在作品广场，也可以用来参加主题活动。"
+        description="把科普知识做成图文、海报、漫画或科普故事。保存后是草稿，提交审核通过就会出现在作品广场，也可以用来参加主题活动。"
       >
         <template #action>
           <el-button type="primary" @click="openCreate">新建第一件作品</el-button>

@@ -23,6 +23,7 @@ const activeKnowledgeId = ref(
 )
 /** 作者筛选：从作品详情页的「查看全部」跳进来时带上 */
 const activeCreatorId = ref(route.query.creatorId ? Number(route.query.creatorId) : null)
+const sortBy = ref(route.query.sortBy === 'hot' ? 'hot' : 'latest')
 const page = ref(route.query.page ? Number(route.query.page) : 1)
 const size = ref(9)
 
@@ -55,6 +56,7 @@ async function fetchWorks() {
       knowledgeCategoryId: activeKnowledgeId.value || undefined,
       creatorId: activeCreatorId.value || undefined,
       keyword: keyword.value || undefined,
+      sortBy: sortBy.value,
     })
     works.value = data.records || []
     total.value = data.total || 0
@@ -81,8 +83,17 @@ function syncQuery() {
   if (activeCategoryId.value) query.categoryId = String(activeCategoryId.value)
   if (activeKnowledgeId.value) query.knowledgeCategoryId = String(activeKnowledgeId.value)
   if (activeCreatorId.value) query.creatorId = String(activeCreatorId.value)
+  if (sortBy.value !== 'latest') query.sortBy = sortBy.value
   if (page.value > 1) query.page = String(page.value)
   router.replace({ path: '/works', query })
+}
+
+function selectSort(next) {
+  if (sortBy.value === next) return
+  sortBy.value = next
+  page.value = 1
+  syncQuery()
+  fetchWorks()
 }
 
 /** 清掉学科/作者筛选，回到作品广场的全部作品 */
@@ -123,12 +134,14 @@ watch(
     const nextCategory = q.categoryId ? Number(q.categoryId) : null
     const nextKnowledge = q.knowledgeCategoryId ? Number(q.knowledgeCategoryId) : null
     const nextCreator = q.creatorId ? Number(q.creatorId) : null
+    const nextSort = q.sortBy === 'hot' ? 'hot' : 'latest'
     const nextPage = q.page ? Number(q.page) : 1
     if (
       nextKeyword !== keyword.value ||
       nextCategory !== activeCategoryId.value ||
       nextKnowledge !== activeKnowledgeId.value ||
       nextCreator !== activeCreatorId.value ||
+      nextSort !== sortBy.value ||
       nextPage !== page.value
     ) {
       keyword.value = nextKeyword
@@ -136,6 +149,7 @@ watch(
       activeCategoryId.value = nextCategory
       activeKnowledgeId.value = nextKnowledge
       activeCreatorId.value = nextCreator
+      sortBy.value = nextSort
       page.value = nextPage
       fetchWorks()
     }
@@ -153,7 +167,7 @@ onMounted(() => {
     <header class="works-header">
       <div class="works-header__text">
         <h1>创意作品</h1>
-        <p>创作者把科普知识做成图文、海报、漫画与短视频；作品按学科分类与知识库文章双向联动。</p>
+        <p>创作者把科普知识做成图文、海报、漫画与科普故事；作品按学科分类与知识库文章双向联动。</p>
       </div>
       <div class="works-header__right">
         <el-input
@@ -208,6 +222,25 @@ onMounted(() => {
           <span v-if="activeCreatorId" class="works-filter-chip">作者：{{ activeCreatorName }}</span>
           <button type="button" class="works-reset-btn" @click="clearExtraFilters">清空筛选</button>
         </div>
+
+        <div class="works-sort" role="group" aria-label="排序方式">
+          <button
+            type="button"
+            class="works-sort__btn"
+            :class="{ 'works-sort__btn--active': sortBy === 'latest' }"
+            @click="selectSort('latest')"
+          >
+            最新发布
+          </button>
+          <button
+            type="button"
+            class="works-sort__btn"
+            :class="{ 'works-sort__btn--active': sortBy === 'hot' }"
+            @click="selectSort('hot')"
+          >
+            热门传播
+          </button>
+        </div>
       </div>
     </section>
 
@@ -236,7 +269,11 @@ onMounted(() => {
           :tag="work.categoryName || '未分类'"
           :category="work.knowledgeCategoryName"
           :left="work.creatorName"
-          :right="`浏览 ${work.viewCount}`"
+          :right="
+            sortBy === 'hot' && work.shareCount
+              ? `浏览 ${work.viewCount} · 分享 ${work.shareCount}`
+              : `浏览 ${work.viewCount}`
+          "
         />
       </div>
     </div>
@@ -386,6 +423,33 @@ onMounted(() => {
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.works-sort {
+  margin-left: auto;
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--sp-radius-sm);
+  background: var(--sp-bg-warm);
+  border: 1px solid var(--sp-border);
+}
+
+.works-sort__btn {
+  padding: 4px 11px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  font-size: 12px;
+  color: var(--sp-text-muted);
+  cursor: pointer;
+  transition: background var(--sp-transition), color var(--sp-transition);
+}
+
+.works-sort__btn--active {
+  background: var(--sp-surface);
+  color: var(--sp-primary-dark);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(20, 30, 28, 0.08);
 }
 
 .works-grid {

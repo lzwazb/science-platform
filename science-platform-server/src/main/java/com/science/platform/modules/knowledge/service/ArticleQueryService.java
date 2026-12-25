@@ -4,6 +4,8 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.science.platform.common.exception.BusinessException;
+import com.science.platform.modules.contribution.entity.KnowledgeContribution;
+import com.science.platform.modules.contribution.mapper.KnowledgeContributionMapper;
 import com.science.platform.modules.knowledge.entity.ScienceArticle;
 import com.science.platform.modules.knowledge.entity.ScienceCategory;
 import com.science.platform.modules.knowledge.entity.ScienceTopic;
@@ -12,6 +14,7 @@ import com.science.platform.modules.knowledge.mapper.ScienceArticleMapper;
 import com.science.platform.modules.knowledge.mapper.ScienceCategoryMapper;
 import com.science.platform.modules.knowledge.mapper.ScienceTopicMapper;
 import com.science.platform.modules.knowledge.mapper.TopicArticleMapper;
+import com.science.platform.modules.knowledge.vo.ArticleContributorVO;
 import com.science.platform.modules.knowledge.vo.ArticleDetailVO;
 import com.science.platform.modules.knowledge.vo.ArticleListItemVO;
 import com.science.platform.modules.knowledge.vo.TopicBriefVO;
@@ -21,12 +24,13 @@ import com.science.platform.modules.work.service.WorkQueryService;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.time.LocalDateTime;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.function.Function;
 import java.util.stream.Collectors;
 
 /**
@@ -47,19 +51,22 @@ public class ArticleQueryService {
     private final TopicArticleMapper topicArticleMapper;
     private final SysUserMapper sysUserMapper;
     private final WorkQueryService workQueryService;
+    private final KnowledgeContributionMapper contributionMapper;
 
     public ArticleQueryService(ScienceArticleMapper articleMapper,
                                ScienceCategoryMapper categoryMapper,
                                ScienceTopicMapper topicMapper,
                                TopicArticleMapper topicArticleMapper,
                                SysUserMapper sysUserMapper,
-                               WorkQueryService workQueryService) {
+                               WorkQueryService workQueryService,
+                               KnowledgeContributionMapper contributionMapper) {
         this.articleMapper = articleMapper;
         this.categoryMapper = categoryMapper;
         this.topicMapper = topicMapper;
         this.topicArticleMapper = topicArticleMapper;
         this.sysUserMapper = sysUserMapper;
         this.workQueryService = workQueryService;
+        this.contributionMapper = contributionMapper;
     }
 
     /**
@@ -71,6 +78,19 @@ public class ArticleQueryService {
      * @param keyword    关键词，匹配标题或摘要，可为空
      */
     public IPage<ArticleListItemVO> pagePublished(long page, long size, Long categoryId, String keyword) {
+        return pagePublished(page, size, categoryId, keyword, "latest");
+    }
+
+    /**
+     * 分页查询已发布文章，支持分类筛选、关键词搜索与排序方式（latest / hot）。
+     *
+     * @param page       页码，从 1 开始
+     * @param size       每页条数
+     * @param categoryId 分类 ID，可为空
+     * @param keyword    关键词，匹配标题、摘要或正文，可为空
+     * @param sortBy     排序：latest（默认按发布时间倒序）/ hot（按阅读与分享热度倒序）
+     */
+    public IPage<ArticleListItemVO> pagePublished(long page, long size, Long categoryId, String keyword, String sortBy) {
         LambdaQueryWrapper<ScienceArticle> wrapper = new LambdaQueryWrapper<>();
         wrapper.eq(ScienceArticle::getStatus, STATUS_PUBLISHED);
 
@@ -86,8 +106,14 @@ public class ArticleQueryService {
                     .like(ScienceArticle::getContent, escaped));
         }
 
-        // 排序：发布时间倒序，同一时间按 id 倒序保证分页稳定
-        wrapper.orderByDesc(ScienceArticle::getPublishedAt).orderByDesc(ScienceArticle::getId);
+        if ("hot".equalsIgnoreCase(sortBy)) {
+            wrapper.orderByDesc(ScienceArticle::getViewCount)
+                    .orderByDesc(ScienceArticle::getShareCount)
+                    .orderByDesc(ScienceArticle::getId);
+        } else {
+            // 默认排序：发布时间倒序，同一时间按 id 倒序保证分页稳定
+            wrapper.orderByDesc(ScienceArticle::getPublishedAt).orderByDesc(ScienceArticle::getId);
+        }
 
         Page<ScienceArticle> result = articleMapper.selectPage(new Page<>(page, size), wrapper);
 
@@ -127,6 +153,7 @@ public class ArticleQueryService {
         vo.setStatus(article.getStatus());
         vo.setPublishedAt(article.getPublishedAt());
         vo.setViewCount(article.getViewCount());
+        vo.setShareCount(article.getShareCount() == null ? 0 : article.getShareCount());
         vo.setVersionNo(article.getVersionNo());
         vo.setCreatedAt(article.getCreatedAt());
         vo.setUpdatedAt(article.getUpdatedAt());
@@ -143,8 +170,60 @@ public class ArticleQueryService {
         vo.setTopics(findTopicsOfArticle(article.getId()));
         // 关联的已发布创意作品
         vo.setWorks(workQueryService.findPublishedWorksOfArticle(article.getId()));
+        // 共同修订者（已采纳的知识共创建议汇总）
+        List<KnowledgeContribution> approvedContributions = findApprovedContributionsOfArticle(article.getId());
+        vo.setAdoptedContributionCount(approvedContributions.size());
+        vo.setContributors(summarizeContributors(approvedContributions));
 
         return vo;
+    }
+
+    private List<KnowledgeContribution> findApprovedContributionsOfArticle(Long articleId) {
+        LambdaQueryWrapper<KnowledgeContribution> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(KnowledgeContribution::getArticleId, articleId)
+                .eq(KnowledgeContribution::getStatus, "APPROVED")
+                .select(KnowledgeContribution::getSubmitterId,
+                        KnowledgeContribution::getReviewedAt,
+                        KnowledgeContribution::getCreatedAt);
+        return contributionMapper.selectList(wrapper);
+    }
+
+    private List<ArticleContributorVO> summarizeContributors(List<KnowledgeContribution> contributions) {
+        if (contributions == null || contributions.isEmpty()) {
+            return Collections.emptyList();
+        }
+        Map<Long, List<KnowledgeContribution>> grouped = contributions.stream()
+                .filter(c -> c.getSubmitterId() != null)
+                .collect(Collectors.groupingBy(KnowledgeContribution::getSubmitterId));
+        if (grouped.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        Map<Long, String> nicknames = sysUserMapper.selectBatchIds(grouped.keySet()).stream()
+                .collect(Collectors.toMap(SysUser::getId, SysUser::getNickname));
+
+        return grouped.entrySet().stream()
+                .map(entry -> {
+                    Long userId = entry.getKey();
+                    List<KnowledgeContribution> list = entry.getValue();
+                    LocalDateTime lastAdoptedAt = list.stream()
+                            .map(c -> c.getReviewedAt() != null ? c.getReviewedAt() : c.getCreatedAt())
+                            .filter(Objects::nonNull)
+                            .max(LocalDateTime::compareTo)
+                            .orElse(null);
+
+                    ArticleContributorVO item = new ArticleContributorVO();
+                    item.setUserId(userId);
+                    item.setNickname(nicknames.getOrDefault(userId, "共创用户"));
+                    item.setAdoptedCount(list.size());
+                    item.setLastAdoptedAt(lastAdoptedAt);
+                    return item;
+                })
+                .sorted(Comparator.comparing(ArticleContributorVO::getAdoptedCount, Comparator.reverseOrder())
+                        .thenComparing(ArticleContributorVO::getLastAdoptedAt,
+                                Comparator.nullsLast(Comparator.reverseOrder()))
+                        .thenComparing(ArticleContributorVO::getUserId))
+                .toList();
     }
 
     /**
@@ -212,6 +291,7 @@ public class ArticleQueryService {
             vo.setStatus(article.getStatus());
             vo.setPublishedAt(article.getPublishedAt());
             vo.setViewCount(article.getViewCount());
+            vo.setShareCount(article.getShareCount() == null ? 0 : article.getShareCount());
             vo.setVersionNo(article.getVersionNo());
             return vo;
         }).toList();

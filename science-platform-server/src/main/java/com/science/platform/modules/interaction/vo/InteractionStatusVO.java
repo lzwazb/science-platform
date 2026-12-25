@@ -23,4 +23,6 @@ public class InteractionStatusVO {
     private long favoriteCount;
 
     private long commentCount;
+
+    private long shareCount;
 }

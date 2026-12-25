@@ -35,5 +35,7 @@ public class ArticleListItemVO {
 
     private Integer viewCount;
 
+    private Integer shareCount;
+
     private Integer versionNo;
 }

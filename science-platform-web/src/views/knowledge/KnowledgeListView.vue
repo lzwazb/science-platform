@@ -17,6 +17,7 @@ const total = ref(0)
 
 const keyword = ref(typeof route.query.keyword === 'string' ? route.query.keyword : '')
 const activeCategoryId = ref(route.query.categoryId ? Number(route.query.categoryId) : null)
+const sortBy = ref(route.query.sortBy === 'hot' ? 'hot' : 'latest')
 const page = ref(route.query.page ? Number(route.query.page) : 1)
 const size = ref(9)
 
@@ -37,6 +38,7 @@ async function fetchArticles() {
       size: size.value,
       categoryId: activeCategoryId.value || undefined,
       keyword: keyword.value || undefined,
+      sortBy: sortBy.value,
     })
     articles.value = data.records || []
     total.value = data.total || 0
@@ -62,8 +64,17 @@ function syncQuery() {
   const query = {}
   if (keyword.value) query.keyword = keyword.value
   if (activeCategoryId.value) query.categoryId = String(activeCategoryId.value)
+  if (sortBy.value !== 'latest') query.sortBy = sortBy.value
   if (page.value > 1) query.page = String(page.value)
   router.replace({ path: '/knowledge', query })
+}
+
+function selectSort(next) {
+  if (sortBy.value === next) return
+  sortBy.value = next
+  page.value = 1
+  syncQuery()
+  fetchArticles()
 }
 
 function applyFilters() {
@@ -103,11 +114,18 @@ watch(
     const q = route.query
     const nextKeyword = typeof q.keyword === 'string' ? q.keyword : ''
     const nextCategory = q.categoryId ? Number(q.categoryId) : null
+    const nextSort = q.sortBy === 'hot' ? 'hot' : 'latest'
     const nextPage = q.page ? Number(q.page) : 1
-    if (nextKeyword !== keyword.value || nextCategory !== activeCategoryId.value || nextPage !== page.value) {
+    if (
+      nextKeyword !== keyword.value ||
+      nextCategory !== activeCategoryId.value ||
+      nextSort !== sortBy.value ||
+      nextPage !== page.value
+    ) {
       keyword.value = nextKeyword
       searchInput.value = nextKeyword
       activeCategoryId.value = nextCategory
+      sortBy.value = nextSort
       page.value = nextPage
       fetchArticles()
     }
@@ -168,19 +186,40 @@ onMounted(() => {
       </div>
 
       <div class="kb-result-bar">
-        <span>
-          共 <strong>{{ total }}</strong> 篇
-          <template v-if="keyword"> · 关键词「{{ keyword }}」</template>
-          · {{ activeCategoryName }}
-        </span>
-        <button
-          v-if="keyword || activeCategoryId"
-          type="button"
-          class="kb-reset-btn"
-          @click="resetFilters"
-        >
-          清空筛选
-        </button>
+        <div class="kb-result-bar__left">
+          <span>
+            共 <strong>{{ total }}</strong> 篇
+            <template v-if="keyword"> · 关键词「{{ keyword }}」</template>
+            · {{ activeCategoryName }}
+          </span>
+          <button
+            v-if="keyword || activeCategoryId"
+            type="button"
+            class="kb-reset-btn"
+            @click="resetFilters"
+          >
+            清空筛选
+          </button>
+        </div>
+
+        <div class="kb-sort" role="group" aria-label="排序方式">
+          <button
+            type="button"
+            class="kb-sort__btn"
+            :class="{ 'kb-sort__btn--active': sortBy === 'latest' }"
+            @click="selectSort('latest')"
+          >
+            最新发布
+          </button>
+          <button
+            type="button"
+            class="kb-sort__btn"
+            :class="{ 'kb-sort__btn--active': sortBy === 'hot' }"
+            @click="selectSort('hot')"
+          >
+            热门传播
+          </button>
+        </div>
       </div>
     </section>
 
@@ -210,7 +249,11 @@ onMounted(() => {
           :category="article.categoryName"
           :meta-right="(article.publishedAt || '').slice(0, 10)"
           :left="article.authorName"
-          :right="`阅读 ${article.viewCount}`"
+          :right="
+            sortBy === 'hot' && article.shareCount
+              ? `阅读 ${article.viewCount} · 分享 ${article.shareCount}`
+              : `阅读 ${article.viewCount}`
+          "
         />
       </div>
     </div>
@@ -346,6 +389,40 @@ onMounted(() => {
   cursor: pointer;
   text-decoration: underline;
   text-underline-offset: 3px;
+}
+
+.kb-result-bar__left {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.kb-sort {
+  margin-left: auto;
+  display: inline-flex;
+  padding: 2px;
+  border-radius: var(--sp-radius-sm);
+  background: var(--sp-bg-warm);
+  border: 1px solid var(--sp-border);
+}
+
+.kb-sort__btn {
+  padding: 4px 11px;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  font-size: 12px;
+  color: var(--sp-text-muted);
+  cursor: pointer;
+  transition: background var(--sp-transition), color var(--sp-transition);
+}
+
+.kb-sort__btn--active {
+  background: var(--sp-surface);
+  color: var(--sp-primary-dark);
+  font-weight: 600;
+  box-shadow: 0 1px 2px rgba(20, 30, 28, 0.08);
 }
 
 @media (max-width: 860px) {

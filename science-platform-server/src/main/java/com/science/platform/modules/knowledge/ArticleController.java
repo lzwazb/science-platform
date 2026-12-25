@@ -42,10 +42,11 @@ public class ArticleController {
             @RequestParam(defaultValue = "10") @Min(value = 1, message = "每页条数不能小于 1")
             @Max(value = 100, message = "每页条数不能超过 100") long size,
             @RequestParam(required = false) Long categoryId,
-            @RequestParam(required = false) String keyword) {
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false, defaultValue = "latest") String sortBy) {
 
         return ApiResponse.success(PageResult.of(
-                articleQueryService.pagePublished(page, size, categoryId, keyword)));
+                articleQueryService.pagePublished(page, size, categoryId, keyword, sortBy)));
     }
 
     /**

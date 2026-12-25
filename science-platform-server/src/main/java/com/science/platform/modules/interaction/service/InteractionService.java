@@ -11,6 +11,10 @@ import com.science.platform.modules.interaction.mapper.InteractionFavoriteMapper
 import com.science.platform.modules.interaction.mapper.InteractionLikeMapper;
 import com.science.platform.modules.interaction.vo.FavoriteItemVO;
 import com.science.platform.modules.interaction.vo.InteractionStatusVO;
+import com.science.platform.modules.knowledge.entity.ScienceArticle;
+import com.science.platform.modules.knowledge.mapper.ScienceArticleMapper;
+import com.science.platform.modules.work.entity.CreatorWork;
+import com.science.platform.modules.work.mapper.CreatorWorkMapper;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -31,15 +35,21 @@ public class InteractionService {
     private final InteractionFavoriteMapper favoriteMapper;
     private final InteractionCommentMapper commentMapper;
     private final InteractionTargetResolver targetResolver;
+    private final ScienceArticleMapper articleMapper;
+    private final CreatorWorkMapper workMapper;
 
     public InteractionService(InteractionLikeMapper likeMapper,
                               InteractionFavoriteMapper favoriteMapper,
                               InteractionCommentMapper commentMapper,
-                              InteractionTargetResolver targetResolver) {
+                              InteractionTargetResolver targetResolver,
+                              ScienceArticleMapper articleMapper,
+                              CreatorWorkMapper workMapper) {
         this.likeMapper = likeMapper;
         this.favoriteMapper = favoriteMapper;
         this.commentMapper = commentMapper;
         this.targetResolver = targetResolver;
+        this.articleMapper = articleMapper;
+        this.workMapper = workMapper;
     }
 
     /**
@@ -115,6 +125,22 @@ public class InteractionService {
     }
 
     /**
+     * 记录一次分享传播（游客与登录用户均可触发，原子自增 share_count）。
+     *
+     * @return 更新后的分享总次数
+     */
+    @Transactional
+    public long share(String targetType, Long targetId) {
+        targetResolver.requirePublicTarget(targetType, targetId);
+        if (InteractionTargetResolver.TYPE_ARTICLE.equals(targetType)) {
+            articleMapper.increaseShareCount(targetId);
+        } else if (InteractionTargetResolver.TYPE_WORK.equals(targetType)) {
+            workMapper.increaseShareCount(targetId);
+        }
+        return countShares(targetType, targetId);
+    }
+
+    /**
      * 查询某目标的互动状态与计数。
      *
      * @param userId 当前登录用户 ID，未登录传 null（此时 liked/favorited 恒为 false）
@@ -126,6 +152,7 @@ public class InteractionService {
         vo.setLikeCount(countLikes(targetType, targetId));
         vo.setFavoriteCount(countFavorites(targetType, targetId));
         vo.setCommentCount(countComments(targetType, targetId));
+        vo.setShareCount(countShares(targetType, targetId));
 
         if (userId != null) {
             vo.setLiked(existsLike(userId, targetType, targetId));
@@ -179,6 +206,18 @@ public class InteractionService {
                 .eq(InteractionComment::getTargetId, targetId)
                 .eq(InteractionComment::getStatus, STATUS_VISIBLE);
         return commentMapper.selectCount(wrapper);
+    }
+
+    long countShares(String targetType, Long targetId) {
+        if (InteractionTargetResolver.TYPE_ARTICLE.equals(targetType)) {
+            ScienceArticle article = articleMapper.selectById(targetId);
+            return article == null || article.getShareCount() == null ? 0L : article.getShareCount();
+        }
+        if (InteractionTargetResolver.TYPE_WORK.equals(targetType)) {
+            CreatorWork work = workMapper.selectById(targetId);
+            return work == null || work.getShareCount() == null ? 0L : work.getShareCount();
+        }
+        return 0L;
     }
 
     private boolean existsLike(Long userId, String targetType, Long targetId) {

@@ -5,6 +5,7 @@ import com.science.platform.modules.system.service.AnnouncementService;
 import com.science.platform.modules.system.service.SiteConfigService;
 import com.science.platform.modules.system.service.SiteStatsService;
 import com.science.platform.modules.system.vo.AnnouncementVO;
+import com.science.platform.modules.system.vo.ContributorRankVO;
 import com.science.platform.modules.system.vo.SiteInfoVO;
 import com.science.platform.modules.system.vo.SiteStatsVO;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -53,6 +54,15 @@ public class SiteController {
     @GetMapping("/site/stats")
     public ApiResponse<SiteStatsVO> siteStats() {
         return ApiResponse.success(siteStatsService.stats());
+    }
+
+    /**
+     * 知识共创贡献榜：按已采纳知识建议数量倒序返回活跃共创者。
+     */
+    @GetMapping("/site/contributors")
+    public ApiResponse<List<ContributorRankVO>> siteContributors(
+            @RequestParam(defaultValue = "5") Integer limit) {
+        return ApiResponse.success(siteStatsService.listTopContributors(limit));
     }
 
     /**

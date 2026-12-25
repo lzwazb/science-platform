@@ -32,7 +32,7 @@ public class CreatorWork {
 
     private String coverUrl;
 
-    /** 作品形态分类（科普图文 / 海报 / 漫画 / 短视频） */
+    /** 作品形态分类（科普图文 / 海报 / 漫画 / 科普故事） */
     private Long categoryId;
 
     /**
@@ -53,6 +53,8 @@ public class CreatorWork {
     private LocalDateTime reviewedAt;
 
     private Integer viewCount;
+
+    private Integer shareCount;
 
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createdAt;

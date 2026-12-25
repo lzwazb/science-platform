@@ -78,6 +78,8 @@ public class SecurityConfig {
                                 "/api/v1/events/*/submissions/mine",
                                 "/api/v1/events/submissions/mine").authenticated()
                         .requestMatchers(HttpMethod.GET, PUBLIC_GET_ENDPOINTS).permitAll()
+                        // 分享传播计数：允许游客与登录用户复制链接或下载科普卡片时计入传播次数
+                        .requestMatchers(HttpMethod.POST, "/api/v1/interactions/share").permitAll()
                         // 账号与角色管理只对超级管理员开放
                         .requestMatchers("/api/v1/admin/users/**").hasRole("SUPER_ADMIN")
                         // 系统基础设置与公告只对超级管理员开放（开发档案 V1.1 要求）

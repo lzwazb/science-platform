@@ -47,6 +47,8 @@ public class WorkDetailVO {
 
     private Integer viewCount;
 
+    private Integer shareCount;
+
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;

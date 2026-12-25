@@ -40,4 +40,12 @@ public interface CreatorWorkMapper extends BaseMapper<CreatorWork> {
             + "WHERE id = #{id} AND deleted = 0")
     int increaseViewCount(@Param("id") Long id);
 
+    /**
+     * 分享传播次数原子自增（不污染 updated_at）。
+     */
+    @Update("UPDATE creator_work "
+            + "SET share_count = share_count + 1, updated_at = updated_at "
+            + "WHERE id = #{id} AND deleted = 0")
+    int increaseShareCount(@Param("id") Long id);
+
 }

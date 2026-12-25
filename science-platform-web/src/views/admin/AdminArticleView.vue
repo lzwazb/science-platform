@@ -8,10 +8,13 @@ import {
   listAdminArticles,
   offlineArticle,
   publishArticle,
+  restoreArticleVersion,
   updateArticle,
 } from '@/api/article'
+import { getArticleVersion, listArticleVersions } from '@/api/contribution'
 import { listCategories } from '@/api/category'
 import { STATUS_META } from '@/constants/dict'
+import { diffLines, summarizeDiff } from '@/utils/diff'
 import ImageUploader from '@/components/ImageUploader.vue'
 import MarkdownEditor from '@/components/MarkdownEditor.vue'
 
@@ -222,6 +225,118 @@ function handlePageChange(p) {
   fetchRows()
 }
 
+// ---------------- 历史版本与一键回滚 ----------------
+
+const versionsVisible = ref(false)
+const versionsLoading = ref(false)
+const versionArticle = ref(null)
+const versions = ref([])
+const versionDetailVisible = ref(false)
+const versionDetailLoading = ref(false)
+const versionDetailMode = ref('snapshot')
+const selectedVersion = ref(null)
+const versionDetailCache = reactive({})
+const restoringVersion = ref(false)
+
+const snapshotParagraphs = computed(() => {
+  const raw = selectedVersion.value?.contentSnapshot || ''
+  return raw.split(/\n+/).filter((line) => line.trim().length > 0)
+})
+
+const versionDiffRows = computed(() => {
+  if (!selectedVersion.value || !versionArticle.value) return []
+  return diffLines(selectedVersion.value.contentSnapshot || '', versionArticle.value.content || '')
+})
+
+const versionDiffSummary = computed(() => summarizeDiff(versionDiffRows.value))
+
+const versionTitleChanged = computed(() => {
+  if (!selectedVersion.value || !versionArticle.value) return false
+  return Boolean(
+    selectedVersion.value.titleSnapshot &&
+      selectedVersion.value.titleSnapshot !== versionArticle.value.title,
+  )
+})
+
+async function openVersions(row) {
+  versionsVisible.value = true
+  versionsLoading.value = true
+  versionArticle.value = null
+  versions.value = []
+  selectedVersion.value = null
+  versionDetailVisible.value = false
+  Object.keys(versionDetailCache).forEach((k) => delete versionDetailCache[k])
+  try {
+    const [detail, list] = await Promise.all([
+      getAdminArticle(row.id),
+      listArticleVersions(row.id),
+    ])
+    versionArticle.value = detail
+    versions.value = list || []
+  } catch {
+    versions.value = []
+  } finally {
+    versionsLoading.value = false
+  }
+}
+
+async function openVersionDetail(version, mode = 'snapshot') {
+  if (!versionArticle.value) return
+  versionDetailMode.value = mode
+  versionDetailVisible.value = true
+  const cacheKey = `${versionArticle.value.id}:${version.versionNo}`
+  if (versionDetailCache[cacheKey]) {
+    selectedVersion.value = versionDetailCache[cacheKey]
+    return
+  }
+  selectedVersion.value = null
+  versionDetailLoading.value = true
+  try {
+    const detail = await getArticleVersion(versionArticle.value.id, version.versionNo)
+    versionDetailCache[cacheKey] = detail
+    selectedVersion.value = detail
+  } catch {
+    versionDetailVisible.value = false
+  } finally {
+    versionDetailLoading.value = false
+  }
+}
+
+async function handleRestoreVersion(version) {
+  if (!version || !versionArticle.value) return
+  let reason = ''
+  try {
+    const res = await ElMessageBox.prompt(
+      `确认将文章《${versionArticle.value.title}》恢复为第 ${version.versionNo} 版快照吗？当前第 ${versionArticle.value.versionNo} 版会自动归档保留，版本号将递增。`,
+      `恢复至第 ${version.versionNo} 版`,
+      {
+        confirmButtonText: '确认恢复',
+        cancelButtonText: '取消',
+        inputPlaceholder: '可选：填写回滚原因（将写入版本记录与审计日志）',
+        inputValidator: (val) => (!val || val.length <= 300 ? true : '回滚原因不能超过 300 字'),
+      },
+    )
+    reason = (res.value || '').trim()
+  } catch {
+    return
+  }
+
+  restoringVersion.value = true
+  try {
+    const updated = await restoreArticleVersion(versionArticle.value.id, version.versionNo, reason)
+    versionArticle.value = updated
+    versionDetailVisible.value = false
+    Object.keys(versionDetailCache).forEach((k) => delete versionDetailCache[k])
+    versions.value = (await listArticleVersions(updated.id)) || []
+    await fetchRows()
+    ElMessage.success(`已恢复至第 ${version.versionNo} 版内容（当前已升级为第 ${updated.versionNo} 版）`)
+  } catch {
+    // 错误已提示
+  } finally {
+    restoringVersion.value = false
+  }
+}
+
 onMounted(() => {
   fetchCategories()
   fetchRows()
@@ -278,9 +393,10 @@ onMounted(() => {
       <el-table-column label="发布时间" width="170">
         <template #default="{ row }">{{ row.publishedAt || '—' }}</template>
       </el-table-column>
-      <el-table-column label="操作" width="220" fixed="right">
+      <el-table-column label="操作" width="260" fixed="right">
         <template #default="{ row }">
           <el-button link type="primary" @click="openEdit(row)">编辑</el-button>
+          <el-button link type="primary" @click="openVersions(row)">版本</el-button>
           <el-button
             v-if="row.status !== 'PUBLISHED'"
             link
@@ -309,51 +425,212 @@ onMounted(() => {
 
     <el-dialog v-model="dialogVisible" :title="dialogTitle" width="min(820px, 94vw)" top="4vh" :close-on-click-modal="false" destroy-on-close>
       <div class="editor-dialog-body">
-      <el-form ref="formRef" :model="form" :rules="rules" label-width="80px">
-        <el-form-item label="标题" prop="title">
-          <el-input v-model="form.title" maxlength="150" show-word-limit />
-        </el-form-item>
-        <el-form-item label="分类" prop="categoryId">
-          <el-select v-model="form.categoryId" placeholder="选择文章分类" clearable style="width: 100%">
-            <el-option
-              v-for="category in categories"
-              :key="category.id"
-              :label="category.name"
-              :value="category.id"
+        <el-form ref="formRef" :model="form" :rules="rules" label-width="80px">
+          <el-form-item label="标题" prop="title">
+            <el-input v-model="form.title" maxlength="150" show-word-limit />
+          </el-form-item>
+          <el-form-item label="分类" prop="categoryId">
+            <el-select v-model="form.categoryId" placeholder="选择文章分类" clearable style="width: 100%">
+              <el-option
+                v-for="category in categories"
+                :key="category.id"
+                :label="category.name"
+                :value="category.id"
+              />
+            </el-select>
+          </el-form-item>
+          <el-form-item label="摘要" prop="summary">
+            <el-input
+              v-model="form.summary"
+              type="textarea"
+              :rows="2"
+              maxlength="500"
+              show-word-limit
+              placeholder="列表页展示，建议 60–120 字"
             />
-          </el-select>
-        </el-form-item>
-        <el-form-item label="摘要" prop="summary">
-          <el-input
-            v-model="form.summary"
-            type="textarea"
-            :rows="2"
-            maxlength="500"
-            show-word-limit
-            placeholder="列表页展示，建议 60–120 字"
-          />
-        </el-form-item>
-        <el-form-item label="封面" prop="coverUrl">
-          <ImageUploader
-            v-model="form.coverUrl"
-            scene="cover"
-            placeholder="上传封面图片或填写地址，例如 /images/articles/article-01-galaxy-ngc3147.jpg"
-          />
-        </el-form-item>
-        <el-form-item label="正文" prop="content">
-          <MarkdownEditor
-            v-model="form.content"
-            scene="content"
-            :rows="12"
-            placeholder="支持 Markdown 标题、列表、引用与插图，也兼容纯文本分段"
-          />
-        </el-form-item>
-      </el-form>
+          </el-form-item>
+          <el-form-item label="封面" prop="coverUrl">
+            <ImageUploader
+              v-model="form.coverUrl"
+              scene="cover"
+              placeholder="上传封面图片或填写地址，例如 /images/articles/article-01-galaxy-ngc3147.jpg"
+            />
+          </el-form-item>
+          <el-form-item label="正文" prop="content">
+            <MarkdownEditor
+              v-model="form.content"
+              scene="content"
+              :rows="12"
+              placeholder="支持 Markdown 标题、列表、引用与插图，也兼容纯文本分段"
+            />
+          </el-form-item>
+        </el-form>
       </div>
 
       <template #footer>
         <el-button @click="dialogVisible = false">取消</el-button>
         <el-button type="primary" :loading="submitting" @click="handleSubmit">保存</el-button>
+      </template>
+    </el-dialog>
+
+    <!-- 历史版本抽屉 -->
+    <el-drawer
+      v-model="versionsVisible"
+      :title="versionArticle ? `版本历史 · ${versionArticle.title}` : '版本历史'"
+      size="520px"
+    >
+      <div v-loading="versionsLoading">
+        <el-empty
+          v-if="!versionsLoading && versions.length === 0"
+          description="这篇文章还没有历史版本快照（首次采纳纠错或回滚后会自动留档）"
+          :image-size="80"
+        />
+
+        <el-timeline v-else>
+          <el-timeline-item
+            v-for="version in versions"
+            :key="version.id"
+            :timestamp="version.createdAt"
+            placement="top"
+          >
+            <div class="version-item">
+              <strong>第 {{ version.versionNo }} 版</strong>
+              <p>{{ version.changeNote || '内容更新' }}</p>
+              <span class="version-item__meta">
+                操作人：{{ version.operatorName || '—' }}
+                <template v-if="version.sourceContributionId">
+                  · 来源建议 #{{ version.sourceContributionId }}
+                </template>
+              </span>
+              <div class="version-item__actions">
+                <el-button link type="primary" size="small" @click="openVersionDetail(version, 'snapshot')">
+                  查看该版正文
+                </el-button>
+                <el-button link type="primary" size="small" @click="openVersionDetail(version, 'diff')">
+                  对比当前版
+                </el-button>
+                <el-button
+                  link
+                  type="warning"
+                  size="small"
+                  :loading="restoringVersion"
+                  @click="handleRestoreVersion(version)"
+                >
+                  恢复到此版本
+                </el-button>
+              </div>
+            </div>
+          </el-timeline-item>
+        </el-timeline>
+
+        <p v-if="versionArticle" class="version-note">
+          当前文章为第 {{ versionArticle.versionNo }} 版（最新版）。恢复任意历史版本前会自动将当前版本归档，不丢失任何历史记录。
+        </p>
+      </div>
+    </el-drawer>
+
+    <!-- 历史版本快照与差异对比弹窗 -->
+    <el-dialog
+      v-model="versionDetailVisible"
+      :title="selectedVersion ? `第 ${selectedVersion.versionNo} 版快照` : '历史版本详情'"
+      width="min(860px, 94vw)"
+      top="5vh"
+      destroy-on-close
+    >
+      <div v-loading="versionDetailLoading" class="version-dialog">
+        <template v-if="selectedVersion">
+          <div class="version-dialog__bar">
+            <div class="version-dialog__meta">
+              <span>操作人：{{ selectedVersion.operatorName || '—' }}</span>
+              <span>{{ selectedVersion.createdAt }}</span>
+              <span v-if="selectedVersion.sourceContributionId">
+                来源建议 #{{ selectedVersion.sourceContributionId }}
+              </span>
+            </div>
+            <el-radio-group v-model="versionDetailMode" size="small">
+              <el-radio-button value="snapshot">快照原文</el-radio-button>
+              <el-radio-button value="diff">
+                与当前第 {{ versionArticle?.versionNo }} 版对比
+              </el-radio-button>
+            </el-radio-group>
+          </div>
+
+          <p v-if="selectedVersion.changeNote" class="version-dialog__note">
+            变更说明：{{ selectedVersion.changeNote }}
+          </p>
+
+          <div v-if="versionDetailMode === 'snapshot'" class="version-snapshot">
+            <h3 class="version-snapshot__title">
+              {{ selectedVersion.titleSnapshot || versionArticle?.title }}
+            </h3>
+            <p v-if="selectedVersion.summarySnapshot" class="version-snapshot__summary">
+              {{ selectedVersion.summarySnapshot }}
+            </p>
+            <div class="version-snapshot__body">
+              <p v-for="(para, idx) in snapshotParagraphs" :key="idx">{{ para }}</p>
+            </div>
+          </div>
+
+          <div v-else class="version-diff">
+            <div v-if="versionTitleChanged" class="version-diff__title-change">
+              <div class="diff-line diff-line--remove">
+                <span class="diff-line__prefix">-</span>
+                <span class="diff-line__text">标题（第 {{ selectedVersion.versionNo }} 版）：{{ selectedVersion.titleSnapshot }}</span>
+              </div>
+              <div class="diff-line diff-line--add">
+                <span class="diff-line__prefix">+</span>
+                <span class="diff-line__text">标题（当前第 {{ versionArticle?.versionNo }} 版）：{{ versionArticle?.title }}</span>
+              </div>
+            </div>
+
+            <div class="version-diff__summary">
+              <span>
+                对比基准：第 {{ selectedVersion.versionNo }} 版 → 当前第 {{ versionArticle?.versionNo }} 版
+              </span>
+              <span class="version-diff__badges">
+                <span class="diff-badge diff-badge--add">+{{ versionDiffSummary.added }} 行</span>
+                <span class="diff-badge diff-badge--remove">-{{ versionDiffSummary.removed }} 行</span>
+              </span>
+            </div>
+
+            <el-alert
+              v-if="versionDiffSummary.added === 0 && versionDiffSummary.removed === 0"
+              type="info"
+              :closable="false"
+              show-icon
+              title="该版本正文与当前正式版完全一致"
+              class="version-diff__same-tip"
+            />
+
+            <div class="diff-box">
+              <div
+                v-for="(row, idx) in versionDiffRows"
+                :key="idx"
+                class="diff-line"
+                :class="`diff-line--${row.type}`"
+              >
+                <span class="diff-line__no">{{ row.oldLine ?? '' }}</span>
+                <span class="diff-line__no">{{ row.newLine ?? '' }}</span>
+                <span class="diff-line__prefix">{{
+                  row.type === 'add' ? '+' : row.type === 'remove' ? '-' : ' '
+                }}</span>
+                <span class="diff-line__text">{{ row.text || ' ' }}</span>
+              </div>
+            </div>
+          </div>
+        </template>
+      </div>
+
+      <template #footer>
+        <el-button @click="versionDetailVisible = false">关闭</el-button>
+        <el-button
+          v-if="selectedVersion"
+          type="warning"
+          :loading="restoringVersion"
+          @click="handleRestoreVersion(selectedVersion)"
+        >
+          恢复到此版本
+        </el-button>
       </template>
     </el-dialog>
   </div>
@@ -377,5 +654,201 @@ onMounted(() => {
   max-height: 70vh;
   overflow-y: auto;
   padding-right: 6px;
+}
+
+.version-item strong {
+  font-size: 14px;
+  color: var(--sp-text-strong);
+}
+
+.version-item p {
+  margin: 4px 0;
+  font-size: 13px;
+  color: var(--sp-text);
+}
+
+.version-item__meta {
+  display: block;
+  font-size: 12px;
+  color: var(--sp-text-faint);
+}
+
+.version-item__actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 6px;
+}
+
+.version-note {
+  margin: 18px 0 0;
+  padding-top: 14px;
+  border-top: 1px dashed var(--sp-border);
+  font-size: 12px;
+  line-height: 1.7;
+  color: var(--sp-text-faint);
+}
+
+.version-dialog {
+  min-height: 160px;
+}
+
+.version-dialog__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--sp-border);
+}
+
+.version-dialog__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 12px;
+  color: var(--sp-text-muted);
+}
+
+.version-dialog__note {
+  margin: 12px 0;
+  padding: 8px 12px;
+  border-radius: var(--sp-radius-sm);
+  background: var(--sp-primary-softer);
+  font-size: 12.5px;
+  color: var(--sp-text);
+}
+
+.version-snapshot {
+  max-height: 60vh;
+  overflow-y: auto;
+  padding-right: 4px;
+}
+
+.version-snapshot__title {
+  margin: 12px 0 8px;
+  font-size: 18px;
+  color: var(--sp-text-strong);
+}
+
+.version-snapshot__summary {
+  margin: 0 0 14px;
+  padding: 10px 14px;
+  border-left: 3px solid var(--sp-primary);
+  background: var(--sp-bg);
+  font-size: 13px;
+  line-height: 1.7;
+  color: var(--sp-text-muted);
+}
+
+.version-snapshot__body p {
+  margin: 0 0 12px;
+  font-size: 14px;
+  line-height: 1.85;
+  color: var(--sp-text);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.version-diff__title-change {
+  margin-top: 12px;
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius-sm);
+  overflow: hidden;
+}
+
+.version-diff__summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 12px 0 10px;
+  font-size: 12px;
+  color: var(--sp-text-muted);
+}
+
+.version-diff__badges {
+  display: inline-flex;
+  gap: 8px;
+}
+
+.diff-badge {
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.diff-badge--add {
+  background: #e6f7ed;
+  color: #137333;
+}
+
+.diff-badge--remove {
+  background: #fdecea;
+  color: #c5221f;
+}
+
+.version-diff__same-tip {
+  margin-bottom: 10px;
+}
+
+.diff-box {
+  max-height: 56vh;
+  overflow-y: auto;
+  border: 1px solid var(--sp-border);
+  border-radius: var(--sp-radius-sm);
+  background: #fff;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+
+.diff-line {
+  display: flex;
+  align-items: flex-start;
+  padding: 2px 10px;
+  border-bottom: 1px solid rgba(227, 235, 245, 0.45);
+}
+
+.diff-line:last-child {
+  border-bottom: none;
+}
+
+.diff-line--add {
+  background: #ecf9f1;
+  color: #135c2a;
+}
+
+.diff-line--remove {
+  background: #fef0ef;
+  color: #9e1c1a;
+}
+
+.diff-line__no {
+  flex-shrink: 0;
+  width: 34px;
+  text-align: right;
+  padding-right: 8px;
+  color: var(--sp-text-faint);
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.diff-line__prefix {
+  flex-shrink: 0;
+  width: 16px;
+  font-weight: 700;
+  user-select: none;
+}
+
+.diff-line__text {
+  flex: 1;
+  min-width: 0;
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 </style>

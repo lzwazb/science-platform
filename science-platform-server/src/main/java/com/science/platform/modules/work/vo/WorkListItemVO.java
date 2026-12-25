@@ -38,6 +38,8 @@ public class WorkListItemVO {
 
     private Integer viewCount;
 
+    private Integer shareCount;
+
     /** 审核意见，仅在我的作品与审核工作台中有意义 */
     private String reviewComment;
 

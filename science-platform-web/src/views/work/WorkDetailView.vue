@@ -138,6 +138,7 @@ onMounted(fetchDetail)
             </RouterLink>
             <span v-if="work.categoryName" class="work-head__form">{{ work.categoryName }}</span>
             <span>浏览 {{ work.viewCount }}</span>
+            <span>分享 {{ work.shareCount ?? 0 }}</span>
             <span>{{ (work.reviewedAt || work.createdAt || '').slice(0, 10) }}</span>
           </div>
 
@@ -182,7 +183,14 @@ onMounted(fetchDetail)
               ref="interactionBarRef"
               target-type="WORK"
               :target-id="work.id"
+              :title="work.title"
+              :summary="work.description"
+              :cover-url="work.coverUrl"
+              :category="work.knowledgeCategoryName || work.categoryName"
+              :author="work.creatorName"
+              :badge-text="work.categoryName ? `创意作品 · ${work.categoryName}` : '创意作品'"
               @comment-count-change="(n) => (commentCount = n)"
+              @share-count-change="(n) => { if (work) work.shareCount = n }"
             />
             <el-button plain @click="openFeedback">内容反馈</el-button>
           </div>

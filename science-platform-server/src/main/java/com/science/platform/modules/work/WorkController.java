@@ -47,11 +47,12 @@ public class WorkController {
             @RequestParam(required = false) Long categoryId,
             @RequestParam(required = false) Long knowledgeCategoryId,
             @RequestParam(required = false) Long creatorId,
-            @RequestParam(required = false) String keyword) {
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false, defaultValue = "latest") String sortBy) {
 
         return ApiResponse.success(PageResult.of(
                 workQueryService.pagePublished(
-                        page, size, categoryId, knowledgeCategoryId, creatorId, keyword)));
+                        page, size, categoryId, knowledgeCategoryId, creatorId, keyword, sortBy)));
     }
 
     /**

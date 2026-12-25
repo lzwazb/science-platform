@@ -25,7 +25,7 @@ public class WorkSaveRequest {
     @SafeImageUrl(message = "封面地址格式不合法，仅支持 /uploads/、/images/ 或 http(s):// 开头的安全链接")
     private String coverUrl;
 
-    /** 作品形态分类 ID（科普图文 / 海报 / 漫画 / 短视频），可为空 */
+    /** 作品形态分类 ID（科普图文 / 海报 / 漫画 / 科普故事），可为空 */
     private Long categoryId;
 
     /**

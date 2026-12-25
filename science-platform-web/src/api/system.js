@@ -16,6 +16,13 @@ export function getSiteStats() {
   return request.get('/site/stats')
 }
 
+/**
+ * 知识共创贡献榜：按已采纳知识建议数量倒序返回活跃共创者。
+ */
+export function getSiteContributors(limit = 5) {
+  return request.get('/site/contributors', { params: { limit } })
+}
+
 // ---------------- 后台（仅超级管理员）----------------
 
 /**

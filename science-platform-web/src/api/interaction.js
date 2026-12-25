@@ -25,6 +25,13 @@ export function unfavorite(targetType, targetId) {
 }
 
 /**
+ * 记录一次分享传播（游客与登录用户均可触发）。
+ */
+export function recordShare(targetType, targetId) {
+  return request.post('/interactions/share', { targetType, targetId })
+}
+
+/**
  * 查询某目标的互动状态与计数（游客可访问）。
  */
 export function getInteractionStatus(targetType, targetId) {
