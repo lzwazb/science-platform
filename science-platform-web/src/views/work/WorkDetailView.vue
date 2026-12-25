@@ -33,11 +33,6 @@ const workId = computed(() => route.params.id)
 /** 学科主题色：知识分类决定色，没有归类的作品回落品牌蓝 */
 const catColor = computed(() => themeOf(work.value?.knowledgeCategoryName).color)
 
-const paragraphs = computed(() => {
-  if (!work.value?.content) return []
-  return work.value.content.split(/\n+/).filter((p) => p.trim().length > 0)
-})
-
 /** 学科标签点击后跳到按学科筛选的作品列表 */
 const sameCategoryWorksLink = computed(() => {
   const id = work.value?.knowledgeCategoryId

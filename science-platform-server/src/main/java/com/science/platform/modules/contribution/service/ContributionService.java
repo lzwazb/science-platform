@@ -158,11 +158,11 @@ public class ContributionService {
 
         Map<Long, String> articleTitles = articleIds.isEmpty()
                 ? Collections.emptyMap()
-                : articleMapper.selectBatchIds(articleIds).stream()
+                : articleMapper.selectByIds(articleIds).stream()
                         .collect(Collectors.toMap(ScienceArticle::getId, ScienceArticle::getTitle));
         Map<Long, String> userNames = userIds.isEmpty()
                 ? Collections.emptyMap()
-                : sysUserMapper.selectBatchIds(userIds).stream()
+                : sysUserMapper.selectByIds(userIds).stream()
                         .collect(Collectors.toMap(SysUser::getId, SysUser::getNickname));
 
         return contributions.stream().map(contribution -> {

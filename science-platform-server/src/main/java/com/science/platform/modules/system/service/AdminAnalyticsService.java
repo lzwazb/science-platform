@@ -3,6 +3,7 @@ package com.science.platform.modules.system.service;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
+import com.science.platform.common.util.SqlUtils;
 import com.science.platform.modules.contribution.entity.KnowledgeContribution;
 import com.science.platform.modules.contribution.mapper.KnowledgeContributionMapper;
 import com.science.platform.modules.interaction.entity.InteractionComment;
@@ -87,7 +88,7 @@ public class AdminAnalyticsService {
             wrapper.eq(SysOperationLog::getAction, action.trim());
         }
         if (StringUtils.hasText(keyword)) {
-            String escaped = escapeLike(keyword.trim());
+            String escaped = SqlUtils.escapeLike(keyword.trim());
             String likeParam = "%" + escaped + "%";
             wrapper.and(q -> q.like(SysOperationLog::getDetail, escaped)
                     .or()
@@ -110,7 +111,7 @@ public class AdminAnalyticsService {
                 .collect(Collectors.toSet());
         Map<Long, SysUser> operators = operatorIds.isEmpty()
                 ? Collections.emptyMap()
-                : sysUserMapper.selectBatchIds(operatorIds).stream()
+                : sysUserMapper.selectByIds(operatorIds).stream()
                         .collect(Collectors.toMap(SysUser::getId, u -> u, (a, b) -> a));
 
         List<OperationLogVO> vos = rows.stream().map(row -> {
@@ -256,9 +257,5 @@ public class AdminAnalyticsService {
                     commentByDay.getOrDefault(day, 0L)));
         }
         return items;
-    }
-
-    private static String escapeLike(String keyword) {
-        return keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 }

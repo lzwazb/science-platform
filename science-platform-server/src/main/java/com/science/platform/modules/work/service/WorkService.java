@@ -1,6 +1,5 @@
 package com.science.platform.modules.work.service;
 
-import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.science.platform.common.exception.BusinessException;
 import com.science.platform.modules.knowledge.entity.ScienceCategory;

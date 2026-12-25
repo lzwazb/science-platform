@@ -13,7 +13,6 @@ import com.science.platform.modules.knowledge.vo.ArticleListItemVO;
 import com.science.platform.modules.knowledge.vo.TopicVO;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.util.StringUtils;
 
 import java.util.ArrayList;
 import java.util.Collections;
@@ -197,7 +196,7 @@ public class TopicService {
                 : articleIds.stream().filter(Objects::nonNull).distinct().toList();
 
         if (!distinctIds.isEmpty()) {
-            long found = articleMapper.selectBatchIds(distinctIds).size();
+            long found = articleMapper.selectByIds(distinctIds).size();
             if (found != distinctIds.size()) {
                 throw new BusinessException("部分文章不存在，请刷新后重试");
             }

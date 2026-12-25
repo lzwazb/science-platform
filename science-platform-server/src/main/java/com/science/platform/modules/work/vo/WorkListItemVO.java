@@ -3,7 +3,6 @@ package com.science.platform.modules.work.vo;
 import lombok.Data;
 
 import java.time.LocalDateTime;
-import java.util.List;
 
 /**
  * 作品列表项（公开列表、我的作品、审核工作台共用）。
@@ -48,10 +47,4 @@ public class WorkListItemVO {
     private LocalDateTime createdAt;
 
     private LocalDateTime updatedAt;
-
-    /** 关联的文章数量，列表页展示「关联 N 篇」 */
-    private Integer articleCount;
-
-    /** 关联文章标题，仅在我的作品与详情中填充（用于快速识别） */
-    private List<String> articleTitles;
 }

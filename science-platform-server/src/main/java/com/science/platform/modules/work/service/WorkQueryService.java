@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.science.platform.common.exception.BusinessException;
+import com.science.platform.common.util.SqlUtils;
 import com.science.platform.modules.knowledge.entity.ScienceArticle;
 import com.science.platform.modules.knowledge.entity.ScienceCategory;
 import com.science.platform.modules.knowledge.mapper.ScienceArticleMapper;
@@ -97,7 +98,7 @@ public class WorkQueryService {
             wrapper.eq(CreatorWork::getCreatorId, creatorId);
         }
         if (StringUtils.hasText(keyword)) {
-            String escaped = escapeLike(keyword.trim());
+            String escaped = SqlUtils.escapeLike(keyword.trim());
             wrapper.and(q -> q.like(CreatorWork::getTitle, escaped)
                     .or()
                     .like(CreatorWork::getDescription, escaped));
@@ -160,7 +161,7 @@ public class WorkQueryService {
             wrapper.eq(CreatorWork::getStatus, status);
         }
         if (StringUtils.hasText(keyword)) {
-            String escaped = escapeLike(keyword.trim());
+            String escaped = SqlUtils.escapeLike(keyword.trim());
             wrapper.and(q -> q.like(CreatorWork::getTitle, escaped)
                     .or()
                     .like(CreatorWork::getDescription, escaped));
@@ -257,24 +258,8 @@ public class WorkQueryService {
         if (authorIds.isEmpty()) {
             return Collections.emptyMap();
         }
-        return sysUserMapper.selectBatchIds(authorIds).stream()
+        return sysUserMapper.selectByIds(authorIds).stream()
                 .collect(Collectors.toMap(SysUser::getId, SysUser::getNickname, (a, b) -> a));
-    }
-
-    /**
-     * 反查：某个知识分类下有哪些已发布作品（文章详情页用）。
-     */
-    public List<WorkListItemVO> listPublishedByKnowledgeCategory(Long knowledgeCategoryId, int limit) {
-        if (knowledgeCategoryId == null) {
-            return Collections.emptyList();
-        }
-        LambdaQueryWrapper<CreatorWork> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(CreatorWork::getKnowledgeCategoryId, knowledgeCategoryId)
-                .eq(CreatorWork::getStatus, "PUBLISHED")
-                .eq(CreatorWork::getDeleted, 0)
-                .orderByDesc(CreatorWork::getViewCount)
-                .last("LIMIT " + limit);
-        return toListItems(workMapper.selectList(wrapper));
     }
 
     /**
@@ -360,7 +345,7 @@ public class WorkQueryService {
         if (ids.isEmpty()) {
             return Collections.emptyMap();
         }
-        return categoryMapper.selectBatchIds(ids).stream()
+        return categoryMapper.selectByIds(ids).stream()
                 .collect(Collectors.toMap(ScienceCategory::getId, ScienceCategory::getName, (a, b) -> a));
     }
 
@@ -372,7 +357,7 @@ public class WorkQueryService {
         if (ids.isEmpty()) {
             return Collections.emptyMap();
         }
-        return categoryMapper.selectBatchIds(ids).stream()
+        return categoryMapper.selectByIds(ids).stream()
                 .collect(Collectors.toMap(ScienceCategory::getId, ScienceCategory::getName));
     }
 
@@ -384,11 +369,7 @@ public class WorkQueryService {
         if (ids.isEmpty()) {
             return Collections.emptyMap();
         }
-        return sysUserMapper.selectBatchIds(ids).stream()
+        return sysUserMapper.selectByIds(ids).stream()
                 .collect(Collectors.toMap(SysUser::getId, SysUser::getNickname));
-    }
-
-    static String escapeLike(String keyword) {
-        return keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 }

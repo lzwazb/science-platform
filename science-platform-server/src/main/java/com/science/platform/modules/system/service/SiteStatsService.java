@@ -118,7 +118,7 @@ public class SiteStatsService {
             return Collections.emptyList();
         }
 
-        Map<Long, SysUser> users = sysUserMapper.selectBatchIds(grouped.keySet()).stream()
+        Map<Long, SysUser> users = sysUserMapper.selectByIds(grouped.keySet()).stream()
                 .collect(Collectors.toMap(SysUser::getId, Function.identity()));
 
         return grouped.entrySet().stream()

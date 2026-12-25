@@ -265,7 +265,7 @@ public class EventSubmissionService {
                 .collect(Collectors.toSet());
         Map<Long, String> eventTitles = eventIds.isEmpty()
                 ? Collections.emptyMap()
-                : eventMapper.selectBatchIds(eventIds).stream()
+                : eventMapper.selectByIds(eventIds).stream()
                         .collect(Collectors.toMap(CreativeEvent::getId, CreativeEvent::getTitle));
 
         Set<Long> submitterIds = submissions.stream()
@@ -273,7 +273,7 @@ public class EventSubmissionService {
                 .collect(Collectors.toSet());
         Map<Long, String> submitterNames = submitterIds.isEmpty()
                 ? Collections.emptyMap()
-                : sysUserMapper.selectBatchIds(submitterIds).stream()
+                : sysUserMapper.selectByIds(submitterIds).stream()
                         .collect(Collectors.toMap(SysUser::getId, SysUser::getNickname));
 
         List<Long> submissionIds = submissions.stream().map(EventSubmission::getId).toList();
@@ -335,7 +335,7 @@ public class EventSubmissionService {
         if (categoryIds.isEmpty()) {
             return Collections.emptyMap();
         }
-        return categoryMapper.selectBatchIds(categoryIds).stream()
+        return categoryMapper.selectByIds(categoryIds).stream()
                 .collect(Collectors.toMap(ScienceCategory::getId, ScienceCategory::getName, (a, b) -> a));
     }
 
@@ -347,7 +347,7 @@ public class EventSubmissionService {
         if (workIds.isEmpty()) {
             return Collections.emptyMap();
         }
-        return workMapper.selectBatchIds(workIds).stream()
+        return workMapper.selectByIds(workIds).stream()
                 .collect(Collectors.toMap(CreatorWork::getId, w -> w, (a, b) -> a));
     }
 

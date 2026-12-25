@@ -10,7 +10,6 @@ import com.science.platform.modules.event.service.EventSubmissionService;
 import com.science.platform.modules.event.vo.AwardVO;
 import com.science.platform.modules.event.vo.EventDetailVO;
 import com.science.platform.modules.event.vo.EventListItemVO;
-import com.science.platform.modules.event.vo.SubmissionListItemVO;
 import com.science.platform.security.SecurityUtils;
 import jakarta.validation.Valid;
 import org.springframework.security.access.prepost.PreAuthorize;

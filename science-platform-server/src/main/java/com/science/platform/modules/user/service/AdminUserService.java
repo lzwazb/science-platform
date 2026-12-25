@@ -242,7 +242,7 @@ public class AdminUserService {
         if (roleIds.isEmpty()) {
             return Collections.emptyMap();
         }
-        Map<Long, String> codeByRoleId = sysRoleMapper.selectBatchIds(roleIds).stream()
+        Map<Long, String> codeByRoleId = sysRoleMapper.selectByIds(roleIds).stream()
                 .collect(Collectors.toMap(SysRole::getId, SysRole::getRoleCode, (a, b) -> a));
 
         Map<Long, List<String>> result = new HashMap<>();

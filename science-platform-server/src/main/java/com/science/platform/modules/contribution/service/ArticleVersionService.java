@@ -82,7 +82,7 @@ public class ArticleVersionService {
                 .collect(Collectors.toSet());
         Map<Long, String> operatorNames = operatorIds.isEmpty()
                 ? Collections.emptyMap()
-                : sysUserMapper.selectBatchIds(operatorIds).stream()
+                : sysUserMapper.selectByIds(operatorIds).stream()
                         .collect(Collectors.toMap(SysUser::getId, SysUser::getNickname));
 
         return versions.stream().map(version -> {

@@ -225,7 +225,7 @@ public class CommentService {
         if (distinctIds.isEmpty()) {
             return 0;
         }
-        List<InteractionComment> comments = commentMapper.selectBatchIds(distinctIds);
+        List<InteractionComment> comments = commentMapper.selectByIds(distinctIds);
         int affected = 0;
         LocalDateTime now = LocalDateTime.now();
         for (InteractionComment comment : comments) {
@@ -259,7 +259,7 @@ public class CommentService {
         if (distinctIds.isEmpty()) {
             return 0;
         }
-        List<InteractionComment> comments = commentMapper.selectBatchIds(distinctIds);
+        List<InteractionComment> comments = commentMapper.selectByIds(distinctIds);
         int affected = 0;
         LocalDateTime now = LocalDateTime.now();
         for (InteractionComment comment : comments) {
@@ -337,7 +337,7 @@ public class CommentService {
                 .collect(Collectors.toSet());
         Map<Long, SysUser> users = userIds.isEmpty()
                 ? Collections.emptyMap()
-                : sysUserMapper.selectBatchIds(userIds).stream()
+                : sysUserMapper.selectByIds(userIds).stream()
                         .collect(Collectors.toMap(SysUser::getId, u -> u));
 
         // 一次性把「被回复评论」的作者查出来，避免逐条查询
@@ -348,7 +348,7 @@ public class CommentService {
                 .collect(Collectors.toSet());
         replyToUserIds.removeAll(users.keySet());
         if (!replyToUserIds.isEmpty()) {
-            sysUserMapper.selectBatchIds(replyToUserIds)
+            sysUserMapper.selectByIds(replyToUserIds)
                     .forEach(u -> users.put(u.getId(), u));
         }
 
@@ -392,7 +392,7 @@ public class CommentService {
         if (ids.isEmpty()) {
             return Collections.emptyMap();
         }
-        return commentMapper.selectBatchIds(ids).stream()
+        return commentMapper.selectByIds(ids).stream()
                 .collect(Collectors.toMap(InteractionComment::getId, c -> c));
     }
 }

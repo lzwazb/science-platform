@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.science.platform.common.exception.BusinessException;
+import com.science.platform.common.util.SqlUtils;
 import com.science.platform.modules.contribution.entity.KnowledgeContribution;
 import com.science.platform.modules.contribution.mapper.KnowledgeContributionMapper;
 import com.science.platform.modules.knowledge.entity.ScienceArticle;
@@ -98,7 +99,7 @@ public class ArticleQueryService {
             wrapper.eq(ScienceArticle::getCategoryId, categoryId);
         }
         if (StringUtils.hasText(keyword)) {
-            String escaped = escapeLike(keyword.trim());
+            String escaped = SqlUtils.escapeLike(keyword.trim());
             wrapper.and(q -> q.like(ScienceArticle::getTitle, escaped)
                     .or()
                     .like(ScienceArticle::getSummary, escaped)
@@ -199,7 +200,7 @@ public class ArticleQueryService {
             return Collections.emptyList();
         }
 
-        Map<Long, String> nicknames = sysUserMapper.selectBatchIds(grouped.keySet()).stream()
+        Map<Long, String> nicknames = sysUserMapper.selectByIds(grouped.keySet()).stream()
                 .collect(Collectors.toMap(SysUser::getId, SysUser::getNickname));
 
         return grouped.entrySet().stream()
@@ -270,12 +271,12 @@ public class ArticleQueryService {
 
         Map<Long, String> categoryNames = categoryIds.isEmpty()
                 ? Collections.emptyMap()
-                : categoryMapper.selectBatchIds(categoryIds).stream()
+                : categoryMapper.selectByIds(categoryIds).stream()
                         .collect(Collectors.toMap(ScienceCategory::getId, ScienceCategory::getName));
 
         Map<Long, String> authorNames = authorIds.isEmpty()
                 ? Collections.emptyMap()
-                : sysUserMapper.selectBatchIds(authorIds).stream()
+                : sysUserMapper.selectByIds(authorIds).stream()
                         .collect(Collectors.toMap(SysUser::getId, SysUser::getNickname));
 
         return articles.stream().map(article -> {
@@ -295,14 +296,5 @@ public class ArticleQueryService {
             vo.setVersionNo(article.getVersionNo());
             return vo;
         }).toList();
-    }
-
-    /**
-     * 转义 LIKE 通配符，避免用户输入的 {@code %} 或 {@code _} 被当作通配符匹配全部。
-     *
-     * <p>这不是防注入（查询已参数化），而是让搜索结果符合用户预期。</p>
-     */
-    static String escapeLike(String keyword) {
-        return keyword.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_");
     }
 }

@@ -5,6 +5,7 @@ import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.core.metadata.IPage;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.science.platform.common.exception.BusinessException;
+import com.science.platform.common.util.SqlUtils;
 import com.science.platform.modules.knowledge.dto.ArticleSaveRequest;
 import com.science.platform.modules.knowledge.entity.ScienceArticle;
 import com.science.platform.modules.knowledge.entity.ScienceCategory;
@@ -78,7 +79,7 @@ public class ArticleAdminService {
             wrapper.eq(ScienceArticle::getCategoryId, categoryId);
         }
         if (StringUtils.hasText(keyword)) {
-            String escaped = ArticleQueryService.escapeLike(keyword.trim());
+            String escaped = SqlUtils.escapeLike(keyword.trim());
             wrapper.and(q -> q.like(ScienceArticle::getTitle, escaped)
                     .or()
                     .like(ScienceArticle::getSummary, escaped)

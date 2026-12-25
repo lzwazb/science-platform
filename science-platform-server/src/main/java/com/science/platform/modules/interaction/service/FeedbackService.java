@@ -178,7 +178,7 @@ public class FeedbackService {
                 .collect(Collectors.toSet());
         Map<Long, String> names = userIds.isEmpty()
                 ? Collections.emptyMap()
-                : sysUserMapper.selectBatchIds(userIds).stream()
+                : sysUserMapper.selectByIds(userIds).stream()
                         .collect(Collectors.toMap(SysUser::getId, SysUser::getNickname));
 
         return feedbacks.stream().map(feedback -> {

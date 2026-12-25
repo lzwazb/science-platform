@@ -7,8 +7,6 @@ import com.science.platform.modules.event.dto.EventSaveRequest;
 import com.science.platform.modules.event.entity.CreativeEvent;
 import com.science.platform.modules.event.mapper.CreativeEventMapper;
 import com.science.platform.modules.event.mapper.EventSubmissionMapper;
-import com.science.platform.modules.event.vo.EventDetailVO;
-import com.science.platform.modules.event.vo.EventListItemVO;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.util.StringUtils;

@@ -117,7 +117,7 @@ public class AdminCommentService {
                 .collect(Collectors.toSet());
         Map<Long, SysUser> users = userIds.isEmpty()
                 ? Collections.emptyMap()
-                : sysUserMapper.selectBatchIds(userIds).stream()
+                : sysUserMapper.selectByIds(userIds).stream()
                         .collect(Collectors.toMap(SysUser::getId, user -> user));
 
         Map<Long, String> articleTitles = titlesOfArticles(comments);
@@ -163,7 +163,7 @@ public class AdminCommentService {
         if (ids.isEmpty()) {
             return Collections.emptyMap();
         }
-        return articleMapper.selectBatchIds(ids).stream()
+        return articleMapper.selectByIds(ids).stream()
                 .collect(Collectors.toMap(ScienceArticle::getId, ScienceArticle::getTitle));
     }
 
@@ -177,7 +177,7 @@ public class AdminCommentService {
         if (ids.isEmpty()) {
             return Collections.emptyMap();
         }
-        return workMapper.selectBatchIds(ids).stream()
+        return workMapper.selectByIds(ids).stream()
                 .collect(Collectors.toMap(CreatorWork::getId, CreatorWork::getTitle));
     }
 }

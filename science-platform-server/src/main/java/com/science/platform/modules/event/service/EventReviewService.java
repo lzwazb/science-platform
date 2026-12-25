@@ -207,16 +207,6 @@ public class EventReviewService {
     }
 
     /**
-     * 取活动下指定投稿的评审详情（可选，用于详情页展示评语）。
-     */
-    public List<EventReview> listReviews(Long submissionId) {
-        LambdaQueryWrapper<EventReview> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(EventReview::getSubmissionId, submissionId)
-                .orderByAsc(EventReview::getId);
-        return reviewMapper.selectList(wrapper);
-    }
-
-    /**
      * 校验条件：活动是否允许评审（草稿与已取消不允许）。
      */
     static boolean allowsReview(CreativeEvent event) {
