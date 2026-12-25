@@ -19,6 +19,9 @@ const page = ref(1)
 const size = ref(10)
 const onlyUnread = ref(false)
 
+const detailVisible = ref(false)
+const activeItem = ref(null)
+
 const typeMeta = {
   REVIEW_RESULT: { label: '审核结果', type: 'success' },
   COMMENT_REPLY: { label: '评论回复', type: 'primary' },
@@ -27,6 +30,36 @@ const typeMeta = {
 }
 
 const unreadCount = computed(() => rows.value.filter((n) => !n.read).length)
+
+/** 根据关联类型与跳转路径推导更直观的目标文案 */
+function resolveTargetMeta(item) {
+  if (!item?.linkPath) return null
+  const path = item.linkPath
+  if (path.startsWith('/knowledge/')) {
+    return { badge: '关联科普文章', actionText: '前往目标文章 →' }
+  }
+  if (path.startsWith('/works/')) {
+    return { badge: '关联创意作品', actionText: '前往目标作品 →' }
+  }
+  if (path.startsWith('/creator/works')) {
+    return { badge: '关联我的作品', actionText: '前往创作者中心 →' }
+  }
+  if (path.startsWith('/events/')) {
+    return { badge: '关联主题活动', actionText: '前往目标活动 →' }
+  }
+  if (path.startsWith('/contributions')) {
+    return { badge: '关联知识贡献', actionText: '查看我的贡献 →' }
+  }
+  const typeMap = {
+    ARTICLE: { badge: '关联科普文章', actionText: '前往目标文章 →' },
+    WORK: { badge: '关联创意作品', actionText: '前往目标作品 →' },
+    EVENT: { badge: '关联主题活动', actionText: '前往目标活动 →' },
+    CONTRIBUTION: { badge: '关联知识贡献', actionText: '查看知识贡献 →' },
+  }
+  return typeMap[item.relatedType] || { badge: '关联页面', actionText: '前往对应页面 →' }
+}
+
+const activeTargetMeta = computed(() => resolveTargetMeta(activeItem.value))
 
 async function fetchRows() {
   loading.value = true
@@ -47,7 +80,7 @@ async function fetchRows() {
 }
 
 async function handleRead(item) {
-  if (item.read) return
+  if (!item || item.read) return
   try {
     await markNotificationRead(item.id)
     item.read = true
@@ -57,11 +90,17 @@ async function handleRead(item) {
   }
 }
 
-async function handleOpen(item) {
+async function openDetail(item) {
+  activeItem.value = item
+  detailVisible.value = true
   await handleRead(item)
-  if (item.linkPath) {
-    router.push(item.linkPath)
-  }
+}
+
+function handleJumpToTarget() {
+  const path = activeItem.value?.linkPath
+  if (!path) return
+  detailVisible.value = false
+  router.push(path)
 }
 
 async function handleReadAll() {
@@ -89,7 +128,7 @@ onMounted(fetchRows)
       <div>
         <h1>站内消息</h1>
         <p>
-          审核结果、评论回复与活动通知都会送到这里。点击消息可直接跳转到对应的业务页面。
+          审核结果、评论回复与活动通知都会送到这里。点击消息可弹出窗口查看完整内容，并在窗口内跳转至对应文章、作品或活动页面。
         </p>
       </div>
       <div class="notify-head__actions">
@@ -121,6 +160,7 @@ onMounted(fetchRows)
           :key="item.id"
           class="notify-item"
           :class="{ 'notify-item--unread': !item.read }"
+          @click="openDetail(item)"
         >
           <span class="notify-item__dot" :class="{ 'notify-item__dot--on': !item.read }" />
 
@@ -135,15 +175,14 @@ onMounted(fetchRows)
             <p class="notify-item__content">{{ item.content }}</p>
             <div class="notify-item__actions">
               <el-button
-                v-if="item.linkPath"
                 link
                 type="primary"
                 size="small"
-                @click="handleOpen(item)"
+                @click.stop="openDetail(item)"
               >
                 查看详情
               </el-button>
-              <el-button v-if="!item.read" link size="small" @click="handleRead(item)">
+              <el-button v-if="!item.read" link size="small" @click.stop="handleRead(item)">
                 标记已读
               </el-button>
               <span v-else class="notify-item__read">已读</span>
@@ -163,6 +202,48 @@ onMounted(fetchRows)
         @current-change="(p) => { page = p; fetchRows() }"
       />
     </div>
+
+    <!-- 消息详情悬浮窗口 -->
+    <el-dialog
+      v-model="detailVisible"
+      title="消息详情"
+      width="min(560px, 92vw)"
+      align-center
+      destroy-on-close
+    >
+      <div v-if="activeItem" class="notify-modal">
+        <div class="notify-modal__meta">
+          <el-tag
+            size="small"
+            :type="typeMeta[activeItem.type]?.type || 'info'"
+            effect="plain"
+          >
+            {{ activeItem.typeLabel || typeMeta[activeItem.type]?.label || '消息' }}
+          </el-tag>
+          <span v-if="activeTargetMeta" class="notify-modal__target-tag">
+            {{ activeTargetMeta.badge }}
+          </span>
+          <span class="notify-modal__time">{{ activeItem.createdAt }}</span>
+        </div>
+
+        <h3 class="notify-modal__title">{{ activeItem.title }}</h3>
+
+        <div class="notify-modal__body">
+          {{ activeItem.content }}
+        </div>
+      </div>
+
+      <template #footer>
+        <el-button @click="detailVisible = false">关闭</el-button>
+        <el-button
+          v-if="activeItem?.linkPath && activeTargetMeta"
+          type="primary"
+          @click="handleJumpToTarget"
+        >
+          {{ activeTargetMeta.actionText }}
+        </el-button>
+      </template>
+    </el-dialog>
   </div>
 </template>
 
@@ -189,7 +270,7 @@ onMounted(fetchRows)
 
 .notify-head p {
   margin: 0;
-  max-width: 560px;
+  max-width: 580px;
   font-size: 12px;
   line-height: 1.8;
   color: var(--sp-text-muted);
@@ -229,16 +310,18 @@ onMounted(fetchRows)
   padding: 14px 16px;
   border: 1px solid var(--sp-border);
   border-radius: 12px;
-  background: #fff;
-  transition: border-color 0.18s ease, box-shadow 0.18s ease;
+  background: var(--sp-surface);
+  cursor: pointer;
+  transition: border-color 0.18s ease, box-shadow 0.18s ease, background 0.18s ease;
 }
 
 .notify-item--unread {
   border-color: var(--sp-primary-a40);
-  background: #f8fbff;
+  background: var(--sp-primary-softer);
 }
 
 .notify-item:hover {
+  border-color: var(--sp-primary-a40);
   box-shadow: 0 6px 18px var(--sp-primary-a08);
 }
 
@@ -275,6 +358,7 @@ onMounted(fetchRows)
 .notify-item__time {
   margin-left: auto;
   font-size: 11px;
+  font-family: var(--sp-font-mono);
   color: var(--sp-text-faint);
 }
 
@@ -302,6 +386,49 @@ onMounted(fetchRows)
   display: flex;
   justify-content: center;
   margin-top: 20px;
+}
+
+/* ---------- 消息详情悬浮窗 ---------- */
+
+.notify-modal__meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.notify-modal__target-tag {
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--sp-bg-warm);
+  color: var(--sp-text-muted);
+  font-size: 11.5px;
+}
+
+.notify-modal__time {
+  margin-left: auto;
+  font-size: 12px;
+  font-family: var(--sp-font-mono);
+  color: var(--sp-text-faint);
+}
+
+.notify-modal__title {
+  margin: 14px 0 12px;
+  font-size: 18px;
+  line-height: 1.45;
+  color: var(--sp-text-strong);
+}
+
+.notify-modal__body {
+  padding: 14px 16px;
+  border-left: 3px solid var(--sp-primary);
+  border-radius: 0 var(--sp-radius-sm) var(--sp-radius-sm) 0;
+  background: #faf8f3;
+  font-size: 14px;
+  line-height: 1.85;
+  color: var(--sp-text);
+  white-space: pre-wrap;
+  word-break: break-word;
 }
 
 @media (max-width: 768px) {
