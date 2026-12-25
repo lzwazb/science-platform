@@ -492,8 +492,20 @@ button:focus-visible,
    各页仍可局部覆盖，但默认表头、行高与斑马纹不再各写一份。
    ========================================================================== */
 
-.admin-main .el-table th.el-table__cell {
-  background: #f1ede4;
+/* 全站 el-table 暖纸墨韵变量统一：覆盖固定列（fixed="left"/"right"）默认白色背景 */
+.el-table {
+  --el-table-header-bg-color: #f1ede4;
+  --el-table-header-text-color: var(--sp-text-strong);
+  --el-table-row-hover-bg-color: #f4f0e6;
+  --el-table-tr-bg-color: var(--sp-surface);
+  --el-table-border-color: var(--sp-border);
+  --el-fill-color-lighter: #faf8f3;
+}
+
+.admin-main .el-table th.el-table__cell,
+.admin-main .el-table .el-table__header-wrapper tr th.el-table-fixed-column--left,
+.admin-main .el-table .el-table__header-wrapper tr th.el-table-fixed-column--right {
+  background-color: #f1ede4;
   color: var(--sp-text-strong);
   font-weight: 600;
 }
@@ -502,8 +514,19 @@ button:focus-visible,
   padding: 9px 0;
 }
 
-.admin-main .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell {
-  background: #faf8f3;
+.admin-main .el-table--striped .el-table__body tr.el-table__row--striped td.el-table__cell,
+.admin-main .el-table--striped .el-table__body tr.el-table__row--striped td.el-table-fixed-column--left,
+.admin-main .el-table--striped .el-table__body tr.el-table__row--striped td.el-table-fixed-column--right {
+  background-color: #faf8f3;
+}
+
+.admin-main .el-table__body tr.hover-row > td.el-table__cell,
+.admin-main .el-table__body tr:hover > td.el-table__cell,
+.admin-main .el-table__body tr.hover-row > td.el-table-fixed-column--left,
+.admin-main .el-table__body tr.hover-row > td.el-table-fixed-column--right,
+.admin-main .el-table__body tr:hover > td.el-table-fixed-column--left,
+.admin-main .el-table__body tr:hover > td.el-table-fixed-column--right {
+  background-color: #f4f0e6;
 }
 
 .admin-main .el-dialog .el-dialog__body {
