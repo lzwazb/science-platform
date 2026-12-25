@@ -1,7 +1,7 @@
 # 接口约定（API Contract）
 
 > 基线：开发档案第 8 章。本文件随阶段推进持续更新，**代码与本文档保持同步**。
-> 最后更新：2026-12-19（Wave 2 全量同步，共 114 个 REST 接口 + 静态上传资源）
+> 最后更新：2026-12-25（第二轮共创与传播强化全量同步，共 123 个 REST 接口 + 静态上传资源）
 
 ## 1. 全局约定
 
@@ -272,7 +272,7 @@ Authorization: Bearer <token>
 ### 2.6 文章列表与搜索
 
 ```
-GET /api/v1/articles?page=1&size=10&categoryId=&keyword=
+GET /api/v1/articles?page=1&size=10&categoryId=&keyword=&sortBy=latest
 GET /api/v1/articles/search?keyword=&page=1&size=10
 ```
 
@@ -284,8 +284,9 @@ GET /api/v1/articles/search?keyword=&page=1&size=10
 | `size` | int | 10 | 每页条数，1–100 |
 | `categoryId` | long | — | 按分类筛选 |
 | `keyword` | string | — | 匹配标题、摘要或正文 |
+| `sortBy` | string | `latest` | `latest` 按发布时间倒序；`hot` 按阅读量与分享传播次数倒序 |
 
-排序：`published_at DESC, id DESC`（同一时间用 id 兜底，保证分页稳定）。
+排序：默认 `published_at DESC, id DESC`；`sortBy=hot` 时为 `view_count DESC, share_count DESC, id DESC`。
 
 **响应示例**（实测）：
 
@@ -328,7 +329,7 @@ GET /api/v1/articles/search?keyword=&page=1&size=10
 GET /api/v1/articles/{id}
 ```
 
-无需认证。已接入滑动窗口防暴力尝试限流：同一账号 15 分钟内连续密码错误达 5 次触发 `429 Too Many Requests`（含剩余等待分钟数提示），登录成功立即清零计数。返回正文、分类名、作者昵称、所属已发布专题。
+无需认证。返回正文、分类名、作者昵称、分享次数（`shareCount`）、所属已发布专题、同学科创意作品（`works`），以及共同修订者汇总（`adoptedContributionCount` 与 `contributors`）。
 
 **副作用**：每次访问把 `view_count` +1（档案 FR-KB-03 的「阅读量」为可选项，此处做最小实现）。
 
@@ -340,7 +341,7 @@ GET /api/v1/articles/{id}
 GET /api/v1/categories?type=ARTICLE
 ```
 
-无需认证。已接入滑动窗口防暴力尝试限流：同一账号 15 分钟内连续密码错误达 5 次触发 `429 Too Many Requests`（含剩余等待分钟数提示），登录成功立即清零计数。只返回 `status = ENABLED` 的分类，按 `sortOrder` 升序。`type` 可选，取 `ARTICLE` / `WORK`，为空返回全部类型。
+无需认证。只返回 `status = ENABLED` 的分类，按 `sortOrder` 升序。`type` 可选，取 `ARTICLE` / `WORK`，为空返回全部类型。
 
 ### 2.9 专题
 
@@ -397,18 +398,19 @@ GET /api/v1/topics/{id}   # 详情，含按 sort_order 排列的文章
 ### 2.11 作品公开接口
 
 ```
-GET /api/v1/works?page=1&size=12&categoryId=&knowledgeCategoryId=&creatorId=&keyword=
+GET /api/v1/works?page=1&size=12&categoryId=&knowledgeCategoryId=&creatorId=&keyword=&sortBy=latest
 GET /api/v1/works/{id}
 ```
 
-无需认证。已接入滑动窗口防暴力尝试限流：同一账号 15 分钟内连续密码错误达 5 次触发 `429 Too Many Requests`（含剩余等待分钟数提示），登录成功立即清零计数。**只返回 `status = PUBLISHED` 的作品**——草稿、待审核、已驳回、已下架的作品在列表和详情中一律不可见。
+无需认证。**只返回 `status = PUBLISHED` 的作品**——草稿、待审核、已驳回、已下架的作品在列表和详情中一律不可见。
 
 | 参数 | 类型 | 说明 |
 | --- | --- | --- |
-| `categoryId` | Long | 作品形态筛选（`WORK` 类型分类：科普图文 / 海报 / 漫画 / 短视频） |
+| `categoryId` | Long | 作品形态筛选（`WORK` 类型分类：科普图文 / 科普海报 / 科普漫画 / 科普故事） |
 | `knowledgeCategoryId` | Long | 学科筛选（`ARTICLE` 类型分类）；作品详情的学科标签据此下钻 |
 | `creatorId` | Long | 作者筛选；作品详情的「他的其它作品 / 查看全部」据此下钻 |
 | `keyword` | String | 匹配标题或简介 |
+| `sortBy` | String | 可选，默认 `latest` 按审核时间倒序；`hot` 按浏览量与分享次数倒序 |
 
 > `knowledgeCategoryId` 与 `creatorId` 于第二批前端重构时新增（前端需要「点学科看同学科作品」
 > 和「看该作者全部作品」两个入口）。两者都是可选参数，不传时行为与之前完全一致。
@@ -567,7 +569,8 @@ GET /api/v1/articles/{id}/versions/{versionNo}
 | DELETE | `/api/v1/interactions/likes` | 需登录 | 取消点赞 |
 | POST | `/api/v1/interactions/favorites` | 需登录 | 收藏 |
 | DELETE | `/api/v1/interactions/favorites` | 需登录 | 取消收藏 |
-| GET | `/api/v1/interactions/status` | **公开** | 查互动状态与计数 |
+| POST | `/api/v1/interactions/share` | **公开** | 记录分享传播（游客与登录用户均可触发，原子递增 `share_count`） |
+| GET | `/api/v1/interactions/status` | **公开** | 查互动状态与计数（含 `shareCount`） |
 | GET | `/api/v1/interactions/favorites/mine` | 需登录 | 我的收藏 |
 
 写操作的 body（DELETE 也带 body）：`{"targetType": "ARTICLE|WORK", "targetId": 1}`。
@@ -591,7 +594,8 @@ GET /api/v1/articles/{id}/versions/{versionNo}
   "favorited": false,
   "likeCount": 3,
   "favoriteCount": 1,
-  "commentCount": 2
+  "commentCount": 2,
+  "shareCount": 86
 }
 ```
 
@@ -843,6 +847,7 @@ GET /api/v1/users/me/overview
 | --- | --- | --- | --- |
 | GET | `/api/v1/site/info` | 公开 | 首页平台信息：名称、副标题、简介、横幅、联系邮箱 + 最近 5 条已发布公告 |
 | GET | `/api/v1/site/stats` | 公开 | 首页数据概览：文章、作品、活动、采纳建议、创作者人数 |
+| GET | `/api/v1/site/contributors` | 公开 | 知识共创贡献榜：`limit` 可选（默认 5，上限 20），按已采纳知识建议条数倒序 |
 | GET | `/api/v1/announcements` | 公开 | 已发布公告列表，`limit` 可选 |
 
 首页只需要调 `/site/info` + `/site/stats` 两次就能拿到全部「平台级」展示数据，
@@ -1020,7 +1025,7 @@ DRAFT ──发布──> PUBLISHED ──下架──> OFFLINE
 
 ## 3. 接口规模总览
 
-截至当前版本，后端共实现 **114 个 REST API 接口**（分布于 31 个 Controller，覆盖认证、个人资料与改密、知识库与专题、历史版本、创意作品、知识贡献与审核、社区互动与反馈、主题活动投稿/撤回/评审、站内消息、文件上传、后台管理与审计日志/可视化仪表盘、超管账号与系统设置），另提供静态上传资源映射 `GET /uploads/**`。开发档案第 8.3 节规划接口已全部落地并完成多轮增量扩展。
+截至当前版本，后端共实现 **123 个 REST API 接口**（分布于 31 个 Controller，覆盖认证与防爆破限流、个人资料与改密、知识库与专题、共同修订者与历史版本回滚、创意作品与热门传播排序、知识贡献与审核、社区互动/分享传播与反馈、主题活动投稿/撤回/评审、站内消息、文件上传、后台管理与审计日志/可视化仪表盘、超管账号与系统设置及公开共创贡献榜），另提供静态上传资源映射 `GET /uploads/**`。开发档案第 8.3 节规划接口已全部落地并完成多轮增量扩展。
 
 > 与档案的路径偏离（已在各章节说明）：
 > - 创作者操作从 `/works` 改到 `/creator/works`（便于用路径规则统一授权）
